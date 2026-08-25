@@ -679,7 +679,8 @@ private fun WorkoutRestContent(
         if (showEntries) {
             Column(
                 modifier = Modifier
-                    .weight(1f),
+                    .weight(1f)
+                    .verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 entryExercise?.let { ex ->
@@ -726,12 +727,6 @@ private fun WorkoutRestContent(
                     onSelect = onSelectCurrent,
                     onAddNew = onAddExercise
                 )
-                TextButton(
-                    onClick = onAddExercise,
-                    modifier = Modifier.align(Alignment.CenterHorizontally)
-                ) {
-                    Text("+ Добавить новое упражнение", style = MaterialTheme.typography.bodyMedium)
-                }
                 Card(modifier = Modifier.fillMaxWidth()) {
                     Column(modifier = Modifier.fillMaxWidth().padding(12.dp)) {
                         Text(
