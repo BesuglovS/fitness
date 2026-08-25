@@ -14,6 +14,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -21,11 +22,13 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -35,7 +38,9 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -99,6 +104,7 @@ fun WorkoutDetailScreen(workoutId: Long, onBack: () -> Unit) {
                 details = details!!,
                 totalVolume = totalVolume,
                 heartRateSamples = heartRateSamples,
+                onUpdateSet = vm::updateSetValues,
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(padding)
@@ -123,7 +129,7 @@ fun WorkoutDetailScreen(workoutId: Long, onBack: () -> Unit) {
 
             details!!.exercises.forEach { we ->
                 item {
-                    ExerciseDetailCard(we, crossRestKeys, heartRateSamples)
+                    ExerciseDetailCard(we, crossRestKeys, heartRateSamples, onUpdateSet = vm::updateSetValues)
                 }
                 val crossRest = we.sets.firstOrNull {
                     SetRestKey(we.workoutExercise.id, it.setNumber) in crossRestKeys
@@ -394,6 +400,7 @@ private fun CircuitDetailList(
     details: WorkoutWithDetails,
     totalVolume: Double,
     heartRateSamples: List<HeartRateSample>,
+    onUpdateSet: (setId: Long, weightKg: Double?, reps: Int?) -> Unit,
     modifier: Modifier = Modifier
 ) {
     val exercises = details.exercises.sortedBy { it.workoutExercise.orderIndex }
@@ -428,7 +435,12 @@ private fun CircuitDetailList(
         if (mode == CircuitViewMode.BY_CIRCLE) {
             for (circle in 1..maxCircles) {
                 item {
-                    CircuitCircleCard(circleNumber = circle, exercises = exercises, heartRateSamples = heartRateSamples)
+                    CircuitCircleCard(
+                        circleNumber = circle,
+                        exercises = exercises,
+                        heartRateSamples = heartRateSamples,
+                        onUpdateSet = onUpdateSet
+                    )
                 }
                 // Отдых после последнего круга не показываем — «между кругами» его нет.
                 val restSeconds = if (circle < maxCircles) interRoundRestSeconds(exercises, circle) else null
@@ -441,7 +453,7 @@ private fun CircuitDetailList(
         } else {
             exercises.forEach { we ->
                 item {
-                    CircuitExerciseCard(we = we, heartRateSamples = heartRateSamples)
+                    CircuitExerciseCard(we = we, heartRateSamples = heartRateSamples, onUpdateSet = onUpdateSet)
                 }
             }
         }
@@ -474,7 +486,8 @@ private fun CircuitViewModeToggle(
 @Composable
 private fun CircuitExerciseCard(
     we: WorkoutExerciseWithExercise,
-    heartRateSamples: List<HeartRateSample>
+    heartRateSamples: List<HeartRateSample>,
+    onUpdateSet: (setId: Long, weightKg: Double?, reps: Int?) -> Unit
 ) {
     var expandedKey by rememberSaveable { mutableStateOf<String?>(null) }
     Card(modifier = Modifier.fillMaxWidth()) {
@@ -538,6 +551,7 @@ private fun CircuitExerciseCard(
                     circleNumber = set.setNumber,
                     set = set,
                     heartRateSamples = heartRateSamples,
+                    onUpdateSet = onUpdateSet,
                     expanded = expandedKey == key,
                     onToggle = { expandedKey = if (expandedKey == key) null else key }
                 )
@@ -551,9 +565,11 @@ private fun CircuitExerciseCardRow(
     circleNumber: Int,
     set: SetEntry,
     heartRateSamples: List<HeartRateSample>,
+    onUpdateSet: (setId: Long, weightKg: Double?, reps: Int?) -> Unit,
     expanded: Boolean,
     onToggle: () -> Unit
 ) {
+    var editing by remember { mutableStateOf(false) }
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -569,17 +585,17 @@ private fun CircuitExerciseCardRow(
                 style = MaterialTheme.typography.bodyMedium,
                 modifier = Modifier.weight(1f)
             )
-            Text(
-                weightLabel(set.weightKg),
-                style = MaterialTheme.typography.bodyMedium,
+            EditableValueText(
+                text = weightLabel(set.weightKg),
                 modifier = Modifier.weight(1f),
-                textAlign = TextAlign.End
+                alignEnd = true,
+                onClick = { editing = true }
             )
-            Text(
-                set.reps?.toString() ?: "-",
-                style = MaterialTheme.typography.bodyMedium,
+            EditableValueText(
+                text = set.reps?.toString() ?: "-",
                 modifier = Modifier.weight(1f),
-                textAlign = TextAlign.End
+                alignEnd = true,
+                onClick = { editing = true }
             )
             Text(
                 heartRateLabel(set),
@@ -608,13 +624,24 @@ private fun CircuitExerciseCardRow(
             )
         }
     }
+    if (editing) {
+        EditSetDialog(
+            set = set,
+            onDismiss = { editing = false },
+            onSave = { weightKg, reps ->
+                editing = false
+                onUpdateSet(set.id, weightKg, reps)
+            }
+        )
+    }
 }
 
 @Composable
 private fun CircuitCircleCard(
     circleNumber: Int,
     exercises: List<WorkoutExerciseWithExercise>,
-    heartRateSamples: List<HeartRateSample>
+    heartRateSamples: List<HeartRateSample>,
+    onUpdateSet: (setId: Long, weightKg: Double?, reps: Int?) -> Unit
 ) {
     var circleExpanded by rememberSaveable { mutableStateOf(false) }
     var expandedKey by rememberSaveable { mutableStateOf<String?>(null) }
@@ -710,6 +737,7 @@ private fun CircuitCircleCard(
                         we = we,
                         set = set,
                         heartRateSamples = heartRateSamples,
+                        onUpdateSet = onUpdateSet,
                         isLastInCircle = set.doneAt == lastDoneAt,
                         expanded = expandedKey == key,
                         onToggle = { expandedKey = if (expandedKey == key) null else key }
@@ -724,10 +752,12 @@ private fun CircuitExerciseRow(
     we: WorkoutExerciseWithExercise,
     set: SetEntry,
     heartRateSamples: List<HeartRateSample>,
+    onUpdateSet: (setId: Long, weightKg: Double?, reps: Int?) -> Unit,
     isLastInCircle: Boolean,
     expanded: Boolean,
     onToggle: () -> Unit
 ) {
+    var editing by remember { mutableStateOf(false) }
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -743,17 +773,17 @@ private fun CircuitExerciseRow(
                 style = MaterialTheme.typography.bodyMedium,
                 modifier = Modifier.weight(1f)
             )
-            Text(
-                weightLabel(set.weightKg),
-                style = MaterialTheme.typography.bodyMedium,
+            EditableValueText(
+                text = weightLabel(set.weightKg),
                 modifier = Modifier.weight(1f),
-                textAlign = TextAlign.End
+                alignEnd = true,
+                onClick = { editing = true }
             )
-            Text(
-                set.reps?.toString() ?: "-",
-                style = MaterialTheme.typography.bodyMedium,
+            EditableValueText(
+                text = set.reps?.toString() ?: "-",
                 modifier = Modifier.weight(1f),
-                textAlign = TextAlign.End
+                alignEnd = true,
+                onClick = { editing = true }
             )
             Text(
                 heartRateLabel(set),
@@ -782,6 +812,16 @@ private fun CircuitExerciseRow(
                 phases = buildSetPhases(heartRateSamples, set)
             )
         }
+    }
+    if (editing) {
+        EditSetDialog(
+            set = set,
+            onDismiss = { editing = false },
+            onSave = { weightKg, reps ->
+                editing = false
+                onUpdateSet(set.id, weightKg, reps)
+            }
+        )
     }
 }
 
@@ -934,7 +974,8 @@ private fun computeCrossExerciseRests(
 private fun ExerciseDetailCard(
     we: ru.besuglovs.fitness.data.WorkoutExerciseWithExercise,
     crossRestKeys: Set<SetRestKey>,
-    heartRateSamples: List<HeartRateSample>
+    heartRateSamples: List<HeartRateSample>,
+    onUpdateSet: (setId: Long, weightKg: Double?, reps: Int?) -> Unit
 ) {
     var expandedKey by rememberSaveable { mutableStateOf<String?>(null) }
     var exerciseExpanded by rememberSaveable { mutableStateOf(false) }
@@ -993,6 +1034,7 @@ private fun ExerciseDetailCard(
                     set = set,
                     isCrossRest = isCrossRest,
                     heartRateSamples = heartRateSamples,
+                    onUpdateSet = onUpdateSet,
                     expanded = expandedKey == key,
                     onToggle = { expandedKey = if (expandedKey == key) null else key }
                 )
@@ -1006,9 +1048,11 @@ private fun SetDetailRow(
     set: SetEntry,
     isCrossRest: Boolean,
     heartRateSamples: List<HeartRateSample>,
+    onUpdateSet: (setId: Long, weightKg: Double?, reps: Int?) -> Unit,
     expanded: Boolean,
     onToggle: () -> Unit
 ) {
+    var editing by remember { mutableStateOf(false) }
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -1017,8 +1061,16 @@ private fun SetDetailRow(
     ) {
         Row(modifier = Modifier.fillMaxWidth()) {
             Text(set.setNumber.toString(), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.width(30.dp))
-            Text(weightLabel(set.weightKg), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
-            Text(set.reps?.toString() ?: "-", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+            EditableValueText(
+                text = weightLabel(set.weightKg),
+                modifier = Modifier.weight(1f),
+                onClick = { editing = true }
+            )
+            EditableValueText(
+                text = set.reps?.toString() ?: "-",
+                modifier = Modifier.weight(1f),
+                onClick = { editing = true }
+            )
             Text(
                 heartRateLabel(set),
                 style = MaterialTheme.typography.bodyMedium,
@@ -1043,4 +1095,90 @@ private fun SetDetailRow(
             )
         }
     }
+    if (editing) {
+        EditSetDialog(
+            set = set,
+            onDismiss = { editing = false },
+            onSave = { weightKg, reps ->
+                editing = false
+                onUpdateSet(set.id, weightKg, reps)
+            }
+        )
+    }
+}
+
+@Composable
+private fun EditableValueText(
+    text: String,
+    modifier: Modifier = Modifier,
+    alignEnd: Boolean = false,
+    onClick: () -> Unit
+) {
+    Text(
+        text = text,
+        style = MaterialTheme.typography.bodyMedium,
+        color = MaterialTheme.colorScheme.primary,
+        textAlign = if (alignEnd) TextAlign.End else TextAlign.Unspecified,
+        modifier = modifier.clickable(onClick = onClick)
+    )
+}
+
+@Composable
+private fun EditSetDialog(
+    set: SetEntry,
+    onDismiss: () -> Unit,
+    onSave: (weightKg: Double?, reps: Int?) -> Unit
+) {
+    var weightText by remember(set.id) {
+        mutableStateOf(set.weightKg?.let { weightLabel(it) } ?: "")
+    }
+    var repsText by remember(set.id) {
+        mutableStateOf(set.reps?.toString() ?: "")
+    }
+
+    val weightValue = weightText.replace(',', '.').trim().toDoubleOrNull()
+    val repsValue = repsText.trim().toIntOrNull()
+    val valid = (weightText.isBlank() || (weightValue != null && weightValue >= 0.0)) &&
+        (repsText.isBlank() || (repsValue != null && repsValue > 0))
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Подход ${set.setNumber}") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(
+                    value = weightText,
+                    onValueChange = { weightText = it.filter { c -> c.isDigit() || c == '.' || c == ',' }.take(7) },
+                    label = { Text("Вес, кг") },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                    singleLine = true
+                )
+                OutlinedTextField(
+                    value = repsText,
+                    onValueChange = { repsText = it.filter(Char::isDigit).take(3) },
+                    label = { Text("Повторения") },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    singleLine = true
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(
+                enabled = valid,
+                onClick = {
+                    onSave(
+                        if (weightText.isBlank()) null else weightValue,
+                        if (repsText.isBlank()) null else repsValue
+                    )
+                }
+            ) {
+                Text("Сохранить")
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text("Отмена")
+            }
+        }
+    )
 }

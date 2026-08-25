@@ -18,6 +18,9 @@ abstract class WorkoutDao {
     @Insert
     abstract suspend fun insertSets(sets: List<SetEntry>)
 
+    @Query("UPDATE set_entries SET weightKg = :weightKg, reps = :reps WHERE id = :id")
+    abstract suspend fun updateSetValues(id: Long, weightKg: Double?, reps: Int?)
+
     @Query("UPDATE workouts SET endTime = :endTime, notes = :notes, isCircuit = :isCircuit, sessionJson = NULL, pausedAt = NULL WHERE id = :id")
     abstract suspend fun finishWorkout(id: Long, endTime: Long, notes: String, isCircuit: Boolean)
 

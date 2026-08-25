@@ -35,6 +35,8 @@ class FitnessRepository(private val db: AppDatabase) {
 
     suspend fun discardUnfinished() = db.workoutDao().deleteUnfinished()
     suspend fun deleteWorkout(id: Long) = db.workoutDao().delete(id)
+    suspend fun updateSetValues(setId: Long, weightKg: Double?, reps: Int?) =
+        db.workoutDao().updateSetValues(setId, weightKg, reps)
 
     // Heart rate
     fun heartRateSamples(workoutId: Long): Flow<List<HeartRateSample>> =
