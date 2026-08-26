@@ -112,6 +112,18 @@ fun WorkoutDetailScreen(workoutId: Long, onBack: () -> Unit) {
             return@Scaffold
         }
 
+        if (workout.isWalk) {
+            WalkDetailList(
+                workout = workout,
+                notes = workout.notes,
+                heartRateSamples = heartRateSamples,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(padding)
+            )
+            return@Scaffold
+        }
+
         LazyColumn(
             modifier = Modifier
                 .fillMaxSize()
@@ -900,6 +912,201 @@ private fun pluralize(count: Int, one: String, few: String, many: String): Strin
         in 2..4 -> few
         else -> many
     }
+}
+
+private data class WalkIntervalInfo(
+    val type: String,
+    val speedKmh: Double,
+    val durationSeconds: Int,
+    val minHeartRate: Int?,
+    val avgHeartRate: Int?,
+    val maxHeartRate: Int?,
+    val startTime: Long?,
+    val endTime: Long?
+)
+
+private data class WalkNotes(
+    val slowSpeed: Double,
+    val fastSpeed: Double,
+    val intervalSeconds: Int,
+    val intervals: List<WalkIntervalInfo>
+)
+
+private fun parseWalkNotes(notes: String?): WalkNotes? {
+    if (notes.isNullOrBlank()) return null
+    val root = try {
+        org.json.JSONObject(notes)
+    } catch (_: Exception) {
+        return null
+    }
+    if (root.optString("type", "") != "japanese_walk") return null
+    val intervals = mutableListOf<WalkIntervalInfo>()
+    root.optJSONArray("intervals")?.let { arr ->
+        for (i in 0 until arr.length()) {
+            val io = arr.getJSONObject(i)
+            intervals.add(
+                WalkIntervalInfo(
+                    type = io.optString("t", "SLOW"),
+                    speedKmh = io.optDouble("s", 0.0),
+                    durationSeconds = io.optInt("d", 0),
+                    minHeartRate = if (io.has("n")) io.getInt("n") else null,
+                    avgHeartRate = if (io.has("a")) io.getInt("a") else null,
+                    maxHeartRate = if (io.has("m")) io.getInt("m") else null,
+                    startTime = if (io.has("start")) io.getLong("start") else null,
+                    endTime = if (io.has("end")) io.getLong("end") else null
+                )
+            )
+        }
+    }
+    return WalkNotes(
+        slowSpeed = root.optDouble("slow", 0.0),
+        fastSpeed = root.optDouble("fast", 0.0),
+        intervalSeconds = root.optInt("interval", 0),
+        intervals = intervals
+    )
+}
+
+@Composable
+private fun WalkDetailList(
+    workout: ru.besuglovs.fitness.data.Workout,
+    notes: String,
+    heartRateSamples: List<HeartRateSample>,
+    modifier: Modifier = Modifier
+) {
+    val walk = parseWalkNotes(notes)
+    var expandedInterval by rememberSaveable { mutableStateOf<Int?>(null) }
+    Column(modifier = modifier) {
+        LazyColumn(
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = androidx.compose.foundation.layout.PaddingValues(16.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp)
+        ) {
+            item {
+                WorkoutDetailHeader(workout, 0.0)
+            }
+            item {
+                HeartRateDetailCard(heartRateSamples)
+            }
+            if (walk != null) {
+                val totalSeconds = walk.intervals.sumOf { it.durationSeconds }
+                val distanceKm = walk.intervals.sumOf { it.speedKmh * it.durationSeconds / 3600.0 }
+                item {
+                    Card(modifier = Modifier.fillMaxWidth()) {
+                        Column(modifier = Modifier.padding(16.dp)) {
+                            Text(
+                                "Японская ходьба",
+                                style = MaterialTheme.typography.titleLarge,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                            Spacer(Modifier.height(8.dp))
+                            Text(
+                                "Медленная ${weightLabel(walk.slowSpeed)} км/ч · " +
+                                    "Быстрая ${weightLabel(walk.fastSpeed)} км/ч · " +
+                                    "Интервал ${formatTimer(walk.intervalSeconds.toLong())}",
+                                style = MaterialTheme.typography.bodyMedium
+                            )
+                            Text(
+                                "Всего ${formatTimer(totalSeconds.toLong())} · " +
+                                    "Дистанция ${"%.2f".format(distanceKm)} км · " +
+                                    "Подходов ${walk.intervals.size}",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                }
+                item {
+                    Card(modifier = Modifier.fillMaxWidth()) {
+                        Column(modifier = Modifier.padding(16.dp)) {
+                            Row(modifier = Modifier.fillMaxWidth()) {
+                                Text("№", style = MaterialTheme.typography.labelMedium, modifier = Modifier.width(30.dp))
+                                Text("Темп", style = MaterialTheme.typography.labelMedium, modifier = Modifier.weight(1f))
+                                Text("Скорость", style = MaterialTheme.typography.labelMedium, modifier = Modifier.weight(1f))
+                                Text("Время", style = MaterialTheme.typography.labelMedium, modifier = Modifier.weight(1f))
+                                Text("Пульс мин/ср/макс", style = MaterialTheme.typography.labelMedium, modifier = Modifier.weight(1.4f))
+                            }
+                            HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
+                            walk.intervals.forEachIndexed { i, iv ->
+                                val hrText = if (iv.minHeartRate != null || iv.avgHeartRate != null || iv.maxHeartRate != null) {
+                                    "${iv.minHeartRate ?: "-"}/${iv.avgHeartRate ?: "-"}/${iv.maxHeartRate ?: "-"}"
+                                } else {
+                                    "-"
+                                }
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clickable {
+                                            expandedInterval = if (expandedInterval == i) null else i
+                                        }
+                                ) {
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(vertical = 4.dp)
+                                    ) {
+                                        Text(
+                                            (i + 1).toString(),
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            modifier = Modifier.width(30.dp)
+                                        )
+                                        Text(
+                                            if (iv.type == "SLOW") "Медл." else "Быстр.",
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                        Text(
+                                            weightLabel(iv.speedKmh),
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                        Text(
+                                            formatTimer(iv.durationSeconds.toLong()),
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                        Text(
+                                            hrText,
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            modifier = Modifier.weight(1.4f)
+                                        )
+                                    }
+                                    if (expandedInterval == i) {
+                                        Spacer(Modifier.height(6.dp))
+                                        val samples = walkIntervalSamples(workout, walk, heartRateSamples, i)
+                                        HeartRateSection(
+                                            label = "Пульс интервала",
+                                            phases = listOf(HrPhase(samples, isRest = false))
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+private fun walkIntervalSamples(
+    workout: ru.besuglovs.fitness.data.Workout,
+    walk: WalkNotes,
+    samples: List<HeartRateSample>,
+    index: Int
+): List<HeartRateSample> {
+    if (index < 0 || index >= walk.intervals.size) return emptyList()
+    val iv = walk.intervals[index]
+    val s = iv.startTime
+    val e = iv.endTime
+    if (s != null && e != null && e > s) {
+        return samples.filter { it.timestamp in s..e }
+    }
+    var cursor = workout.startTime
+    for (k in 0 until index) cursor += walk.intervals[k].durationSeconds * 1000L
+    val start = cursor
+    val end = cursor + iv.durationSeconds * 1000L
+    return samples.filter { it.timestamp in start..end }
 }
 
 @Composable

@@ -11,6 +11,7 @@ import ru.besuglovs.fitness.ui.viewmodel.HistoryViewModel
 import ru.besuglovs.fitness.ui.viewmodel.HomeViewModel
 import ru.besuglovs.fitness.ui.viewmodel.ProgressViewModel
 import ru.besuglovs.fitness.ui.viewmodel.SettingsViewModel
+import ru.besuglovs.fitness.ui.viewmodel.WalkViewModel
 import ru.besuglovs.fitness.ui.viewmodel.WorkoutDetailViewModel
 import ru.besuglovs.fitness.ui.viewmodel.WorkoutViewModel
 
@@ -42,6 +43,12 @@ object AppViewModelProvider {
             val id = handle.get<Long>("workoutId") ?: 0L
             val restSeconds = handle.get<Int>("restSeconds") ?: 90
             CircuitViewModel(app, id, restSeconds)
+        }
+        initializer {
+            val app = this[ViewModelProvider.AndroidViewModelFactory.APPLICATION_KEY] as FitnessApp
+            val handle = createSavedStateHandle()
+            val id = handle.get<Long>("workoutId") ?: 0L
+            WalkViewModel(app, id)
         }
         initializer {
             val app = this[ViewModelProvider.AndroidViewModelFactory.APPLICATION_KEY] as FitnessApp

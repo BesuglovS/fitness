@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.DirectionsWalk
 import androidx.compose.material.icons.filled.FitnessCenter
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Repeat
@@ -56,7 +57,8 @@ import ru.besuglovs.fitness.util.formatDuration
 fun HomeScreen(
     onStartWorkout: (Long, Int) -> Unit,
     onStartCircuit: (Long, Int) -> Unit,
-    onResumeWorkout: (Long, Boolean) -> Unit,
+    onStartWalk: (Long) -> Unit,
+    onResumeWorkout: (Long, Boolean, Boolean) -> Unit,
     onOpenLibrary: () -> Unit,
     onOpenWorkout: (Long) -> Unit
 ) {
@@ -79,10 +81,10 @@ fun HomeScreen(
     LaunchedEffect(createdId) {
         createdId?.let { id ->
             vm.onWorkoutOpened()
-            if (pendingMode == "circuit") {
-                onStartCircuit(id, pendingRestSeconds)
-            } else {
-                onStartWorkout(id, pendingRestSeconds)
+            when (pendingMode) {
+                "circuit" -> onStartCircuit(id, pendingRestSeconds)
+                "walk" -> onStartWalk(id)
+                else -> onStartWorkout(id, pendingRestSeconds)
             }
         }
     }
@@ -132,6 +134,24 @@ fun HomeScreen(
                     Icon(Icons.Filled.Repeat, contentDescription = null)
                     Spacer(Modifier.width(8.dp))
                     Text("Круговая тренировка", style = MaterialTheme.typography.titleMedium)
+                }
+            }
+
+            item {
+                OutlinedButton(
+                    onClick = {
+                        pendingMode = "walk"
+                        pendingRestSeconds = defaultRest
+                        vm.startWorkout()
+                    },
+                    enabled = unfinished == null,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(56.dp)
+                ) {
+                    Icon(Icons.AutoMirrored.Filled.DirectionsWalk, contentDescription = null)
+                    Spacer(Modifier.width(8.dp))
+                    Text("Японская ходьба", style = MaterialTheme.typography.titleMedium)
                 }
             }
 
@@ -186,7 +206,11 @@ fun HomeScreen(
                             ) {
                                 Button(
                                     onClick = {
-                                        onResumeWorkout(unfinished!!.id, unfinished!!.isCircuit)
+                                        onResumeWorkout(
+                                            unfinished!!.id,
+                                            unfinished!!.isCircuit,
+                                            unfinished!!.isWalk
+                                        )
                                     },
                                     modifier = Modifier.weight(1f)
                                 ) {

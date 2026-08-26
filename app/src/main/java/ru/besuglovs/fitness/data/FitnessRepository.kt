@@ -23,15 +23,16 @@ class FitnessRepository(private val db: AppDatabase) {
     fun workoutDetails(id: Long): Flow<WorkoutWithDetails?> = db.workoutDao().getWorkoutDetails(id)
     suspend fun getWorkoutOnce(id: Long): Workout? = db.workoutDao().getByIdOnce(id)
     suspend fun createWorkout(): Long = db.workoutDao().insert(Workout(startTime = System.currentTimeMillis()))
-    suspend fun saveSession(workoutId: Long, sessionJson: String, isCircuit: Boolean) =
-        db.workoutDao().saveSession(workoutId, sessionJson, System.currentTimeMillis(), isCircuit)
+    suspend fun saveSession(workoutId: Long, sessionJson: String, isCircuit: Boolean, isWalk: Boolean = false) =
+        db.workoutDao().saveSession(workoutId, sessionJson, System.currentTimeMillis(), isCircuit, isWalk)
     suspend fun saveWorkoutWithSets(
         workoutId: Long,
         endTime: Long,
         notes: String,
         exercises: List<ExerciseWithSets>,
-        isCircuit: Boolean = false
-    ) = db.workoutDao().saveWorkoutWithSets(workoutId, endTime, notes, exercises, isCircuit)
+        isCircuit: Boolean = false,
+        isWalk: Boolean = false
+    ) = db.workoutDao().saveWorkoutWithSets(workoutId, endTime, notes, exercises, isCircuit, isWalk)
 
     suspend fun discardUnfinished() = db.workoutDao().deleteUnfinished()
     suspend fun deleteWorkout(id: Long) = db.workoutDao().delete(id)

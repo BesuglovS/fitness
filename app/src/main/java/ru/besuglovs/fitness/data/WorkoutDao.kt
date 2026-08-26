@@ -21,11 +21,11 @@ abstract class WorkoutDao {
     @Query("UPDATE set_entries SET weightKg = :weightKg, reps = :reps WHERE id = :id")
     abstract suspend fun updateSetValues(id: Long, weightKg: Double?, reps: Int?)
 
-    @Query("UPDATE workouts SET endTime = :endTime, notes = :notes, isCircuit = :isCircuit, sessionJson = NULL, pausedAt = NULL WHERE id = :id")
-    abstract suspend fun finishWorkout(id: Long, endTime: Long, notes: String, isCircuit: Boolean)
+    @Query("UPDATE workouts SET endTime = :endTime, notes = :notes, isCircuit = :isCircuit, isWalk = :isWalk, sessionJson = NULL, pausedAt = NULL WHERE id = :id")
+    abstract suspend fun finishWorkout(id: Long, endTime: Long, notes: String, isCircuit: Boolean, isWalk: Boolean)
 
-    @Query("UPDATE workouts SET sessionJson = :sessionJson, pausedAt = :pausedAt, isCircuit = :isCircuit WHERE id = :id")
-    abstract suspend fun saveSession(id: Long, sessionJson: String, pausedAt: Long, isCircuit: Boolean)
+    @Query("UPDATE workouts SET sessionJson = :sessionJson, pausedAt = :pausedAt, isCircuit = :isCircuit, isWalk = :isWalk WHERE id = :id")
+    abstract suspend fun saveSession(id: Long, sessionJson: String, pausedAt: Long, isCircuit: Boolean, isWalk: Boolean)
 
     @Query("SELECT * FROM workouts WHERE endTime IS NULL ORDER BY id DESC LIMIT 1")
     abstract fun getUnfinished(): Flow<Workout?>
@@ -62,9 +62,10 @@ abstract class WorkoutDao {
         endTime: Long,
         notes: String,
         exercises: List<ExerciseWithSets>,
-        isCircuit: Boolean = false
+        isCircuit: Boolean = false,
+        isWalk: Boolean = false
     ) {
-        finishWorkout(workoutId, endTime, notes, isCircuit)
+        finishWorkout(workoutId, endTime, notes, isCircuit, isWalk)
         var order = 0
         for (we in exercises) {
             val weId = insertWorkoutExercise(

@@ -33,6 +33,7 @@ import ru.besuglovs.fitness.ui.screens.HistoryScreen
 import ru.besuglovs.fitness.ui.screens.HomeScreen
 import ru.besuglovs.fitness.ui.screens.ProgressScreen
 import ru.besuglovs.fitness.ui.screens.SettingsScreen
+import ru.besuglovs.fitness.ui.screens.WalkScreen
 import ru.besuglovs.fitness.ui.screens.WorkoutDetailScreen
 import ru.besuglovs.fitness.ui.screens.WorkoutScreen
 import ru.besuglovs.fitness.ui.theme.FitnessTheme
@@ -107,9 +108,13 @@ fun FitnessRoot() {
                 HomeScreen(
                     onStartWorkout = { id, restSeconds -> navController.navigate("workout/$id?restSeconds=$restSeconds") },
                     onStartCircuit = { id, restSeconds -> navController.navigate("circuit/$id?restSeconds=$restSeconds") },
-                    onResumeWorkout = { id, isCircuit ->
-                        if (isCircuit) navController.navigate("circuit/$id")
-                        else navController.navigate("workout/$id")
+                    onStartWalk = { id -> navController.navigate("walk/$id") },
+                    onResumeWorkout = { id, isCircuit, isWalk ->
+                        when {
+                            isWalk -> navController.navigate("walk/$id")
+                            isCircuit -> navController.navigate("circuit/$id")
+                            else -> navController.navigate("workout/$id")
+                        }
                     },
                     onOpenLibrary = { navController.navigate("library") },
                     onOpenWorkout = { id -> navController.navigate("detail/$id") }
@@ -141,6 +146,15 @@ fun FitnessRoot() {
                 )
             ) {
                 CircuitScreen(
+                    onFinish = { navController.popBackStack("home", inclusive = false) },
+                    onExit = { navController.popBackStack("home", inclusive = false) }
+                )
+            }
+            composable(
+                "walk/{workoutId}",
+                arguments = listOf(navArgument("workoutId") { type = androidx.navigation.NavType.LongType })
+            ) {
+                WalkScreen(
                     onFinish = { navController.popBackStack("home", inclusive = false) },
                     onExit = { navController.popBackStack("home", inclusive = false) }
                 )

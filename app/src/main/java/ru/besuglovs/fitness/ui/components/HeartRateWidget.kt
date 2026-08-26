@@ -37,6 +37,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
@@ -57,6 +58,7 @@ fun HeartRateWidget(
     onSelectDevice: (ScannedDevice) -> Unit,
     onScanAgain: () -> Unit,
     onForget: () -> Unit,
+    bpmTextStyle: TextStyle = MaterialTheme.typography.titleLarge,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -214,7 +216,7 @@ fun HeartRateWidget(
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         if (bpm != null) "$bpm уд/мин" else "—",
-                        style = MaterialTheme.typography.titleLarge,
+                        style = bpmTextStyle,
                         fontWeight = FontWeight.Bold,
                         color = bpmColor
                     )
