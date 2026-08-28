@@ -47,6 +47,8 @@ data class WorkoutSummary(
     val id: Long,
     val startTime: Long,
     val endTime: Long?,
+    val isCircuit: Boolean = false,
+    val isWalk: Boolean = false,
     val exerciseCount: Int,
     val setCount: Int,
     val volume: Double?

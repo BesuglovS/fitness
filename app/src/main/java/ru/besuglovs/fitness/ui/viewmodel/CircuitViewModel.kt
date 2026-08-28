@@ -155,6 +155,9 @@ class CircuitViewModel(
     private val _currentRoundHr = MutableStateFlow<RoundHrData?>(null)
     val currentRoundHr: StateFlow<RoundHrData?> = _currentRoundHr.asStateFlow()
 
+    private val _roundSetEntries = MutableStateFlow<List<SetEntry>>(emptyList())
+    val roundSetEntries: StateFlow<List<SetEntry>> = _roundSetEntries.asStateFlow()
+
     private val _roundDurations = MutableStateFlow<List<Int>>(emptyList())
     val roundDurations: StateFlow<List<Int>> = _roundDurations.asStateFlow()
 
@@ -222,6 +225,7 @@ class CircuitViewModel(
             if (workout?.endTime == null && !sessionJson.isNullOrBlank()) {
                 val wasRestore = restoreSession(sessionJson)
                 refreshCurrentRoundHr()
+                rebuildRoundSetEntries()
                 val gap = workout.pausedAt?.let { (System.currentTimeMillis() - it) / 1000 } ?: 0L
                 _resumeGapSeconds.value = gap.takeIf { it > 30 }
                 if (wasRestore && _resumeGapSeconds.value == null) startResumedTimers()
@@ -368,6 +372,7 @@ class CircuitViewModel(
             _phase.value = CircuitPhase.REP_ENTRY
             _restElapsed.value = 0L
             refreshCurrentRoundHr()
+            rebuildRoundSetEntries()
             startRestTimer()
         } else {
             _lastSetEndTime = System.currentTimeMillis()
@@ -490,6 +495,63 @@ class CircuitViewModel(
             circleSamples = circleSamples,
             exercises = exercises
         )
+    }
+
+    private fun encodeSetId(exerciseId: Long, roundIndex: Int): Long = -(exerciseId * 4096L + roundIndex)
+
+    private fun decodeSetId(id: Long): Pair<Long, Int> {
+        val v = -id
+        return (v / 4096L) to (v % 4096L).toInt()
+    }
+
+    private fun rebuildRoundSetEntries() {
+        if (_phase.value != CircuitPhase.REP_ENTRY || _roundTimes.isEmpty()) {
+            _roundSetEntries.value = emptyList()
+            return
+        }
+        val roundIndex = _roundTimes.lastIndex
+        val round = _roundTimes[roundIndex]
+        val list = mutableListOf<SetEntry>()
+        for (ex in _selectedExercises.value) {
+            val start = _setStartTimes[ex.id]?.getOrNull(roundIndex) ?: continue
+            val end = round[ex.id] ?: continue
+            list.add(
+                SetEntry(
+                    id = encodeSetId(ex.id, roundIndex),
+                    setNumber = 1,
+                    weightKg = _lastWeights.value[ex.id],
+                    reps = _entryReps.value[ex.id]?.toIntOrNull()
+                        ?: _setupReps.value[ex.id]?.toIntOrNull(),
+                    restSeconds = _pendingSetRests[ex.id],
+                    durationSeconds = _setDurations.value[ex.id]?.getOrNull(roundIndex),
+                    doneAt = end,
+                    setStartTime = start,
+                    avgHeartRate = null,
+                    maxHeartRate = null,
+                    workoutExerciseId = ex.id
+                )
+            )
+        }
+        _roundSetEntries.value = list.sortedBy { it.doneAt }
+    }
+
+    fun applyRoundEdits(updated: List<SetEntry>) {
+        if (_phase.value != CircuitPhase.REP_ENTRY || _roundTimes.isEmpty()) return
+        val roundIndex = _roundTimes.lastIndex
+        val round = _roundTimes[roundIndex] as? MutableMap<Long, Long> ?: return
+        updated.forEach { set ->
+            val (exId, idx) = decodeSetId(set.id)
+            if (idx != roundIndex) return@forEach
+            set.setStartTime?.let { st ->
+                _setStartTimes[exId]?.let { list ->
+                    if (list.lastIndex >= idx) list[idx] = st
+                }
+            }
+            round[exId] = set.doneAt
+            if (set.restSeconds != null) _pendingSetRests[exId] = set.restSeconds!!
+        }
+        rebuildRoundSetEntries()
+        refreshCurrentRoundHr()
     }
 
     private fun startSetTimer(

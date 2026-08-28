@@ -117,6 +117,7 @@ fun WorkoutScreen(onFinish: () -> Unit, onExit: () -> Unit) {
     val heartRateDevices by vm.heartRateDevices.collectAsStateWithLifecycle()
     val completedSets by vm.completedSets.collectAsStateWithLifecycle()
     val heartRateSamples by vm.heartRateSamples.collectAsStateWithLifecycle()
+    val currentSetHeartRateSamples by vm.currentSetHeartRateSamples.collectAsStateWithLifecycle()
     val pendingEntrySet by vm.pendingEntrySet.collectAsStateWithLifecycle()
 
     var showFinishConfirm by remember { mutableStateOf(false) }
@@ -219,7 +220,8 @@ fun WorkoutScreen(onFinish: () -> Unit, onExit: () -> Unit) {
                             paused = setPaused,
                             pauseElapsed = pauseElapsed,
                             onTogglePause = vm::toggleSetPause,
-                            onComplete = vm::completeSet
+                            onComplete = vm::completeSet,
+                            heartRateSamples = currentSetHeartRateSamples
                         )
                     }
                 }
@@ -449,7 +451,8 @@ private fun WorkoutExerciseContent(
     paused: Boolean,
     pauseElapsed: Long,
     onTogglePause: () -> Unit,
-    onComplete: () -> Unit
+    onComplete: () -> Unit,
+    heartRateSamples: List<HeartRateSample>
 ) {
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
         val half = maxHeight * 0.5f
@@ -477,6 +480,19 @@ private fun WorkoutExerciseContent(
                     "Вес: ${weightLabel(lastWeight)} кг",
                     style = MaterialTheme.typography.titleMedium,
                     color = MaterialTheme.colorScheme.primary
+                )
+            }
+
+            Card(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 12.dp)
+            ) {
+                CurrentSetHrChart(
+                    samples = heartRateSamples,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(12.dp)
                 )
             }
 

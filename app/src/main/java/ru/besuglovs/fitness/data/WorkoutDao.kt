@@ -21,6 +21,26 @@ abstract class WorkoutDao {
     @Query("UPDATE set_entries SET weightKg = :weightKg, reps = :reps WHERE id = :id")
     abstract suspend fun updateSetValues(id: Long, weightKg: Double?, reps: Int?)
 
+    @Query(
+        """UPDATE set_entries
+        SET setStartTime = :setStartTime, doneAt = :doneAt,
+            durationSeconds = :durationSeconds, avgHeartRate = :avgHeartRate,
+            maxHeartRate = :maxHeartRate, restSeconds = :restSeconds
+        WHERE id = :id"""
+    )
+    abstract suspend fun updateSetBoundaries(
+        id: Long,
+        setStartTime: Long?,
+        doneAt: Long,
+        durationSeconds: Int?,
+        avgHeartRate: Int?,
+        maxHeartRate: Int?,
+        restSeconds: Int?
+    )
+
+    @Query("UPDATE workouts SET notes = :notes WHERE id = :id")
+    abstract suspend fun updateWorkoutNotes(id: Long, notes: String)
+
     @Query("UPDATE workouts SET endTime = :endTime, notes = :notes, isCircuit = :isCircuit, isWalk = :isWalk, sessionJson = NULL, pausedAt = NULL WHERE id = :id")
     abstract suspend fun finishWorkout(id: Long, endTime: Long, notes: String, isCircuit: Boolean, isWalk: Boolean)
 

@@ -121,6 +121,11 @@ class WalkViewModel(
     private var heartRateSavedCount = 0
     private val hrLoaded = CompletableDeferred<Unit>()
 
+    private val currentIntervalHrSamples = mutableListOf<HeartRateSample>()
+    private val _currentIntervalHeartRateSamples = MutableStateFlow<List<HeartRateSample>>(emptyList())
+    val currentIntervalHeartRateSamples: StateFlow<List<HeartRateSample>> =
+        _currentIntervalHeartRateSamples.asStateFlow()
+
     private var timerJob: Job? = null
     private var pendingIntervalStart = 0L
 
@@ -140,14 +145,17 @@ class WalkViewModel(
         viewModelScope.launch {
             heartRateSensor.readings.collect { bpm ->
                 hrLoaded.await()
-                heartRateSamples.add(
-                    HeartRateSample(
-                        workoutId = workoutId,
-                        timestamp = System.currentTimeMillis(),
-                        bpm = bpm
-                    )
+                val sample = HeartRateSample(
+                    workoutId = workoutId,
+                    timestamp = System.currentTimeMillis(),
+                    bpm = bpm
                 )
+                heartRateSamples.add(sample)
                 _heartRateRecorded.value = heartRateSamples.size
+                if (_phase.value == WalkPhase.WALKING) {
+                    currentIntervalHrSamples.add(sample)
+                    _currentIntervalHeartRateSamples.value = currentIntervalHrSamples.toList()
+                }
             }
         }
         viewModelScope.launch {
@@ -233,6 +241,8 @@ class WalkViewModel(
         _intervals.value = emptyList()
         _phase.value = WalkPhase.WALKING
         pendingIntervalStart = System.currentTimeMillis()
+        currentIntervalHrSamples.clear()
+        _currentIntervalHeartRateSamples.value = emptyList()
         startTimer()
     }
 
@@ -287,6 +297,8 @@ class WalkViewModel(
         _currentType.value = if (_currentType.value == WalkSpeedType.SLOW) WalkSpeedType.FAST else WalkSpeedType.SLOW
         _currentElapsed.value = 0L
         pendingIntervalStart = now
+        currentIntervalHrSamples.clear()
+        _currentIntervalHeartRateSamples.value = emptyList()
     }
 
     private fun computeHr(start: Long, end: Long): Triple<Int?, Int?, Int?> {

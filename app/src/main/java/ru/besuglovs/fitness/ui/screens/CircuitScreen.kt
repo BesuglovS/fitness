@@ -90,10 +90,14 @@ import kotlin.math.cos
 import kotlin.math.roundToInt
 import ru.besuglovs.fitness.data.Exercise
 import ru.besuglovs.fitness.data.HeartRateSample
+import ru.besuglovs.fitness.data.SetEntry
 import ru.besuglovs.fitness.ui.AppViewModelProvider
 import ru.besuglovs.fitness.ui.components.HeartRateWidget
 import ru.besuglovs.fitness.ui.components.KeepScreenOn
 import ru.besuglovs.fitness.ui.components.LineChart
+import ru.besuglovs.fitness.ui.components.ZoneBoundaryEditorDialog
+import ru.besuglovs.fitness.ui.components.buildSetTimeline
+import ru.besuglovs.fitness.ui.components.recomputeSetBoundaries
 import ru.besuglovs.fitness.ui.viewmodel.CircuitPhase
 import ru.besuglovs.fitness.ui.viewmodel.CircuitViewModel
 import ru.besuglovs.fitness.ui.viewmodel.RoundHrData
@@ -139,6 +143,7 @@ fun CircuitScreen(onFinish: () -> Unit, onExit: () -> Unit) {
     val heartRateRecorded by vm.heartRateRecorded.collectAsStateWithLifecycle()
     val heartRateDevices by vm.heartRateDevices.collectAsStateWithLifecycle()
     val currentRoundHr by vm.currentRoundHr.collectAsStateWithLifecycle()
+    val roundSetEntries by vm.roundSetEntries.collectAsStateWithLifecycle()
 
     var showFinishConfirm by remember { mutableStateOf(false) }
     var showExitConfirm by remember { mutableStateOf(false) }
@@ -256,6 +261,8 @@ fun CircuitScreen(onFinish: () -> Unit, onExit: () -> Unit) {
                         roundDurations = roundDurations,
                         setDurations = setDurations,
                         roundHr = currentRoundHr,
+                        roundSetEntries = roundSetEntries,
+                        onApplyZoneEdits = vm::applyRoundEdits,
                         restElapsed = restElapsed,
                         restLimit = vm.restLimitSeconds,
                         restPaused = vm.restPaused.collectAsStateWithLifecycle().value,
@@ -930,6 +937,8 @@ private fun CircuitEntryContent(
     roundDurations: List<Int>,
     setDurations: Map<Long, List<Int>>,
     roundHr: RoundHrData?,
+    roundSetEntries: List<SetEntry>,
+    onApplyZoneEdits: (List<SetEntry>) -> Unit,
     restElapsed: Long,
     restLimit: Int,
     restPaused: Boolean,
@@ -953,6 +962,7 @@ private fun CircuitEntryContent(
     val blinkValue = (1f - cos(blinkProgress * (2f * PI.toFloat()))) / 2f
     val valueAlpha = if (overdue && !restPaused) 0.15f + 0.85f * blinkValue else 1f
     var showEntries by remember { mutableStateOf(true) }
+    var editingZoneId by remember { mutableStateOf<String?>(null) }
 
     Column(
         modifier = Modifier
@@ -976,22 +986,12 @@ private fun CircuitEntryContent(
             )
         }
 
-        roundHr?.circleSamples?.let { circleSamples ->
-            if (circleSamples.isNotEmpty()) {
-                Card(modifier = Modifier.fillMaxWidth()) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(12.dp)
-                    ) {
-                        RoundHrChart(
-                            label = "Пульс круга ${roundHr.circleNumber}",
-                            samples = circleSamples
-                        )
-                    }
-                }
-            }
-        }
+        val circleSamples = roundHr?.circleSamples.orEmpty()
+        CircuitRoundZoneChart(
+            samples = circleSamples,
+            setEntries = roundSetEntries,
+            onEditZone = { editingZoneId = it }
+        )
 
         if (showEntries) {
             Column(
@@ -1123,6 +1123,71 @@ private fun CircuitEntryContent(
             ) {
                 Text("Завершить", style = MaterialTheme.typography.bodyLarge)
             }
+        }
+
+        editingZoneId?.let { id ->
+            val zones = remember(roundSetEntries) { buildSetTimeline(roundSetEntries) }
+            val idx = zones.indexOfFirst { it.id == id }
+            if (idx >= 0) {
+                ZoneBoundaryEditorDialog(
+                    zones = zones,
+                    selectedIndex = idx,
+                    samples = circleSamples,
+                    onDismiss = { editingZoneId = null },
+                    onApply = { overrides ->
+                        editingZoneId = null
+                        val updated = recomputeSetBoundaries(roundSetEntries, overrides, circleSamples)
+                        onApplyZoneEdits(updated)
+                    }
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun CircuitRoundZoneChart(
+    samples: List<HeartRateSample>,
+    setEntries: List<SetEntry>,
+    onEditZone: (String) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    if (samples.isEmpty() || setEntries.isEmpty()) {
+        Text(
+            "Нет данных о пульсе",
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = modifier
+        )
+        return
+    }
+    val setColor = MaterialTheme.colorScheme.primary
+    val restColor = MaterialTheme.colorScheme.tertiary
+    val phases = remember(setEntries, samples) { buildWholeWorkoutPhases(samples, setEntries) }
+    val chart = remember(setEntries, samples, setColor, restColor) {
+        buildChartData(phases, setColor, restColor)
+    }
+    val min = samples.minOf { it.bpm }
+    val max = samples.maxOf { it.bpm }
+    val avg = samples.map { it.bpm }.average().toInt()
+    Card(modifier = modifier.fillMaxWidth()) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(12.dp)
+        ) {
+            Text(
+                "Пульс круга · ср $avg · мин $min · макс $max уд/мин",
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.primary
+            )
+            Spacer(Modifier.height(4.dp))
+            LineChart(
+                values = chart.values,
+                xLabels = chart.labels,
+                zones = chart.zones,
+                onZoneLongPress = onEditZone
+            )
         }
     }
 }

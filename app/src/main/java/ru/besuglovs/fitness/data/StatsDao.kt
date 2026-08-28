@@ -69,7 +69,7 @@ interface StatsDao {
 
     @Query(
         """
-        SELECT w.id, w.startTime, w.endTime,
+        SELECT w.id, w.startTime, w.endTime, w.isCircuit, w.isWalk,
                COUNT(DISTINCT we.id) AS exerciseCount,
                COUNT(s.id) AS setCount,
                SUM(s.weightKg * s.reps) AS volume

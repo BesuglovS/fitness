@@ -134,6 +134,11 @@ class WorkoutViewModel(
     private val _heartRateSamples = MutableStateFlow<List<HeartRateSample>>(emptyList())
     val heartRateSamples: StateFlow<List<HeartRateSample>> = _heartRateSamples.asStateFlow()
 
+    private val currentSetHrSamples = mutableListOf<HeartRateSample>()
+    private val _currentSetHeartRateSamples = MutableStateFlow<List<HeartRateSample>>(emptyList())
+    val currentSetHeartRateSamples: StateFlow<List<HeartRateSample>> =
+        _currentSetHeartRateSamples.asStateFlow()
+
     private fun publishHeartRate() {
         _heartRateSamples.value = hrSampleList.toList()
     }
@@ -187,15 +192,18 @@ class WorkoutViewModel(
         viewModelScope.launch {
             heartRateSensor.readings.collect { bpm ->
                 hrLoaded.await()
-                hrSampleList.add(
-                    HeartRateSample(
-                        workoutId = workoutId,
-                        timestamp = System.currentTimeMillis(),
-                        bpm = bpm
-                    )
+                val sample = HeartRateSample(
+                    workoutId = workoutId,
+                    timestamp = System.currentTimeMillis(),
+                    bpm = bpm
                 )
+                hrSampleList.add(sample)
                 _heartRateRecorded.value = hrSampleList.size
                 publishHeartRate()
+                if (_phase.value == WorkoutPhase.EXERCISE) {
+                    currentSetHrSamples.add(sample)
+                    _currentSetHeartRateSamples.value = currentSetHrSamples.toList()
+                }
             }
         }
         viewModelScope.launch {
@@ -321,6 +329,8 @@ class WorkoutViewModel(
         pendingSetStart = System.currentTimeMillis()
         pendingSetAvgHr = null
         pendingSetMaxHr = null
+        currentSetHrSamples.clear()
+        _currentSetHeartRateSamples.value = emptyList()
     }
 
     fun completeSet() {

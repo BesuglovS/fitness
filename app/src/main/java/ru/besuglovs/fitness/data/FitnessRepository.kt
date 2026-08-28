@@ -39,6 +39,20 @@ class FitnessRepository(private val db: AppDatabase) {
     suspend fun updateSetValues(setId: Long, weightKg: Double?, reps: Int?) =
         db.workoutDao().updateSetValues(setId, weightKg, reps)
 
+    suspend fun updateSetBoundaries(set: SetEntry) =
+        db.workoutDao().updateSetBoundaries(
+            id = set.id,
+            setStartTime = set.setStartTime,
+            doneAt = set.doneAt,
+            durationSeconds = set.durationSeconds,
+            avgHeartRate = set.avgHeartRate,
+            maxHeartRate = set.maxHeartRate,
+            restSeconds = set.restSeconds
+        )
+
+    suspend fun updateWorkoutNotes(id: Long, notes: String) =
+        db.workoutDao().updateWorkoutNotes(id, notes)
+
     // Heart rate
     fun heartRateSamples(workoutId: Long): Flow<List<HeartRateSample>> =
         db.heartRateDao().getForWorkout(workoutId)

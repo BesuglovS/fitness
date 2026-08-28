@@ -52,6 +52,12 @@ import ru.besuglovs.fitness.data.WorkoutExerciseWithExercise
 import ru.besuglovs.fitness.ui.AppViewModelProvider
 import ru.besuglovs.fitness.ui.components.ChartZone
 import ru.besuglovs.fitness.ui.components.LineChart
+import ru.besuglovs.fitness.ui.components.AnchorOverride
+import ru.besuglovs.fitness.ui.components.BoundaryAnchor
+import ru.besuglovs.fitness.ui.components.EditableZone
+import ru.besuglovs.fitness.ui.components.ZoneBoundaryEditorDialog
+import ru.besuglovs.fitness.ui.components.buildSetTimeline
+import ru.besuglovs.fitness.ui.components.ZoneType
 import ru.besuglovs.fitness.ui.viewmodel.WorkoutDetailViewModel
 import ru.besuglovs.fitness.util.formatDateTime
 import ru.besuglovs.fitness.util.formatDuration
@@ -99,58 +105,127 @@ fun WorkoutDetailScreen(workoutId: Long, onBack: () -> Unit) {
             computeCrossExerciseRests(details!!.exercises)
         }
 
-        if (workout.isCircuit) {
-            CircuitDetailList(
+        var editingZoneId by remember { mutableStateOf<String?>(null) }
+        val onZoneLongPress: (String) -> Unit = { editingZoneId = it }
+
+        val orderedSets = remember(details) {
+            details?.let { chronologicalSets(it) } ?: emptyList()
+        }
+        val timeline = remember(details, heartRateSamples, workout) {
+            if (workout.isWalk) {
+                parseWalkNotes(workout.notes)?.let { buildWalkTimeline(it, heartRateSamples) } ?: emptyList()
+            } else {
+                details?.let { buildWorkoutTimeline(it, heartRateSamples) } ?: emptyList()
+            }
+        }
+        val detailSetColor = MaterialTheme.colorScheme.primary
+        val detailRestColor = MaterialTheme.colorScheme.tertiary
+        val detailChart = remember(details, heartRateSamples, workout, detailSetColor, detailRestColor) {
+            if (workout.isWalk) {
+                parseWalkNotes(workout.notes)?.let {
+                    buildWalkChartData(it, heartRateSamples, detailSetColor, detailRestColor)
+                }
+                    ?: HrChartData(emptyList(), emptyList(), emptyList())
+            } else {
+                val os = details?.let { chronologicalSets(it) } ?: emptyList()
+                buildChartData(
+                    buildWholeWorkoutPhases(heartRateSamples, os),
+                    detailSetColor,
+                    detailRestColor
+                )
+            }
+        }
+
+        when {
+            workout.isCircuit -> CircuitDetailList(
                 details = details!!,
                 totalVolume = totalVolume,
                 heartRateSamples = heartRateSamples,
                 onUpdateSet = vm::updateSetValues,
+                onZoneLongPress = onZoneLongPress,
+                detailValues = detailChart.values,
+                detailLabels = detailChart.labels,
+                detailZones = detailChart.zones,
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(padding)
             )
-            return@Scaffold
-        }
 
-        if (workout.isWalk) {
-            WalkDetailList(
+            workout.isWalk -> WalkDetailList(
                 workout = workout,
                 notes = workout.notes,
                 heartRateSamples = heartRateSamples,
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(padding)
+                    .padding(padding),
+                onZoneLongPress = onZoneLongPress,
+                detailValues = detailChart.values,
+                detailLabels = detailChart.labels,
+                detailZones = detailChart.zones
             )
-            return@Scaffold
-        }
 
-        LazyColumn(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(padding),
-            contentPadding = androidx.compose.foundation.layout.PaddingValues(16.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp)
-        ) {
-            item {
-                WorkoutDetailHeader(workout, totalVolume)
-            }
-
-            item {
-                HeartRateDetailCard(heartRateSamples)
-            }
-
-            details!!.exercises.forEach { we ->
+            else -> LazyColumn(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(padding),
+                contentPadding = androidx.compose.foundation.layout.PaddingValues(16.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp)
+            ) {
                 item {
-                    ExerciseDetailCard(we, crossRestKeys, heartRateSamples, onUpdateSet = vm::updateSetValues)
+                    WorkoutDetailHeader(workout, totalVolume)
                 }
-                val crossRest = we.sets.firstOrNull {
-                    SetRestKey(we.workoutExercise.id, it.setNumber) in crossRestKeys
+
+                item {
+                    HeartRateDetailCard(
+                        samples = heartRateSamples,
+                        values = detailChart.values,
+                        labels = detailChart.labels,
+                        zones = detailChart.zones,
+                        onZoneLongPress = onZoneLongPress
+                    )
                 }
-                if (crossRest != null) {
+
+                details!!.exercises.forEach { we ->
                     item {
-                        CrossExerciseRestBlock(restSeconds = crossRest.restSeconds)
+                        ExerciseDetailCard(
+                            we,
+                            crossRestKeys,
+                            heartRateSamples,
+                            onUpdateSet = vm::updateSetValues,
+                            onZoneLongPress = onZoneLongPress
+                        )
+                    }
+                    val crossRest = we.sets.firstOrNull {
+                        SetRestKey(we.workoutExercise.id, it.setNumber) in crossRestKeys
+                    }
+                    if (crossRest != null) {
+                        item {
+                            CrossExerciseRestBlock(restSeconds = crossRest.restSeconds)
+                        }
                     }
                 }
+            }
+        }
+
+        editingZoneId?.let { id ->
+            val idx = timeline.indexOfFirst { it.id == id }
+            if (idx >= 0) {
+                ZoneBoundaryEditorDialog(
+                    zones = timeline,
+                    selectedIndex = idx,
+                    samples = heartRateSamples,
+                    onDismiss = { editingZoneId = null },
+                    onApply = { overrides ->
+                        editingZoneId = null
+                        if (workout.isWalk) {
+                            parseWalkNotes(workout.notes)?.let { w ->
+                                vm.updateWorkoutNotes(rebuildWalkNotes(w, overrides, heartRateSamples))
+                            }
+                        } else {
+                            vm.applySetBoundaryEdits(overrides, orderedSets, heartRateSamples)
+                        }
+                    }
+                )
             }
         }
     }
@@ -177,9 +252,19 @@ private fun WorkoutDetailHeader(
 }
 
 @Composable
-private fun HeartRateDetailCard(samples: List<HeartRateSample>) {
+private fun HeartRateDetailCard(
+    samples: List<HeartRateSample>,
+    values: List<Float>,
+    labels: List<String>,
+    zones: List<ChartZone> = emptyList(),
+    onZoneLongPress: ((String) -> Unit)? = null
+) {
     if (samples.isEmpty()) return
-    val (values, labels) = remember(samples) { downsampleHeartRate(samples) }
+    val (chartValues, chartLabels) = if (values.isEmpty()) {
+        remember(samples) { downsampleHeartRate(samples) }
+    } else {
+        values to labels
+    }
     val min = samples.minOf { it.bpm }
     val max = samples.maxOf { it.bpm }
     val avg = samples.map { it.bpm }.average().toInt()
@@ -201,7 +286,7 @@ private fun HeartRateDetailCard(samples: List<HeartRateSample>) {
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
             Spacer(Modifier.height(8.dp))
-            LineChart(values = values, xLabels = labels)
+            LineChart(values = chartValues, xLabels = chartLabels, zones = zones, onZoneLongPress = onZoneLongPress)
         }
     }
 }
@@ -236,7 +321,8 @@ internal data class HrPhase(
     val samples: List<HeartRateSample>,
     val isRest: Boolean,
     val weightKg: Double? = null,
-    val reps: Int? = null
+    val reps: Int? = null,
+    val id: String? = null
 )
 
 internal fun restSamplesForSet(
@@ -263,12 +349,13 @@ internal fun buildSetPhases(
             samples = samplesForSet(samples, set),
             isRest = false,
             weightKg = set.weightKg,
-            reps = set.reps
+            reps = set.reps,
+            id = "set:${set.id}"
         )
     )
     val rest = restSamplesForSet(samples, set, nextSetStart)
     if (set.restSeconds != null || rest.isNotEmpty()) {
-        phases.add(HrPhase(rest, isRest = true))
+        phases.add(HrPhase(rest, isRest = true, id = "rest:${set.id}"))
     }
     return phases
 }
@@ -348,6 +435,7 @@ internal fun buildChartData(
                 endIndex = offset + vals.size,
                 color = if (phase.isRest) restColor else setColor,
                 label = if (phase.isRest) "Отдых" else "Подход",
+                id = phase.id ?: "",
                 topLabel = "$phaseMin/$phaseAvg/$phaseMax",
                 bottomLabel = if (!phase.isRest) {
                     "${weightLabel(phase.weightKg)}/${phase.reps ?: "-"}"
@@ -361,6 +449,167 @@ internal fun buildChartData(
     return HrChartData(values, labels, zones)
 }
 
+private fun chronologicalSets(details: WorkoutWithDetails): List<SetEntry> {
+    val pairs = details.exercises.flatMap { we -> we.sets.map { we to it } }
+    if (pairs.isEmpty()) return emptyList()
+    val hasReliableTimes = (pairs.maxOfOrNull { it.second.doneAt } ?: 0L) -
+        (pairs.minOfOrNull { it.second.doneAt } ?: 0L) >= 1000
+    val ordered = if (hasReliableTimes) {
+        pairs.sortedBy { it.second.doneAt }
+    } else {
+        pairs.sortedWith(
+            compareBy<Pair<WorkoutExerciseWithExercise, SetEntry>> { it.first.workoutExercise.orderIndex }
+                .thenBy { it.second.setNumber }
+        )
+    }
+    return ordered.map { it.second }
+}
+
+private fun buildWorkoutTimeline(
+    details: WorkoutWithDetails,
+    samples: List<HeartRateSample>
+): List<EditableZone> {
+    return buildSetTimeline(chronologicalSets(details))
+}
+
+internal fun buildWholeWorkoutPhases(
+    samples: List<HeartRateSample>,
+    sets: List<SetEntry>
+): List<HrPhase> {
+    val phases = mutableListOf<HrPhase>()
+    sets.forEachIndexed { i, set ->
+        phases.add(
+            HrPhase(
+                samples = samplesForSet(samples, set),
+                isRest = false,
+                weightKg = set.weightKg,
+                reps = set.reps,
+                id = "set:${set.id}"
+            )
+        )
+        val next = sets.getOrNull(i + 1)
+        val rest = restSamplesForSet(samples, set, next?.setStartTime)
+        if (next != null && (set.restSeconds != null || rest.isNotEmpty())) {
+            phases.add(HrPhase(rest, isRest = true, id = "rest:${set.id}"))
+        }
+    }
+    return phases
+}
+
+private fun buildWalkTimeline(
+    walk: WalkNotes,
+    samples: List<HeartRateSample>
+): List<EditableZone> {
+    return walk.intervals.mapNotNull { iv ->
+        val start = iv.startTime ?: return@mapNotNull null
+        val end = iv.endTime ?: return@mapNotNull null
+        if (end <= start) return@mapNotNull null
+        EditableZone(
+            id = "walk:$start",
+            type = if (iv.type == "SLOW") ZoneType.SLOW else ZoneType.FAST,
+            startMs = start,
+            endMs = end,
+            leftAnchor = BoundaryAnchor.WalkStart(start),
+            rightAnchor = BoundaryAnchor.WalkEnd(start)
+        )
+    }
+}
+
+private fun buildWalkChartData(
+    walk: WalkNotes,
+    samples: List<HeartRateSample>,
+    setColor: androidx.compose.ui.graphics.Color,
+    restColor: androidx.compose.ui.graphics.Color
+): HrChartData {
+    val all = walk.intervals.flatMap { iv ->
+        val s = iv.startTime ?: return@flatMap emptyList<HeartRateSample>()
+        val e = iv.endTime ?: return@flatMap emptyList<HeartRateSample>()
+        samples.filter { it.timestamp in s..e }
+    }
+    val base = all.firstOrNull()?.timestamp ?: return HrChartData(emptyList(), emptyList(), emptyList())
+    var offset = 0
+    val values = mutableListOf<Float>()
+    val labels = mutableListOf<String>()
+    val zones = mutableListOf<ChartZone>()
+    walk.intervals.forEach { iv ->
+        val s = iv.startTime ?: return@forEach
+        val e = iv.endTime ?: return@forEach
+        if (e <= s) return@forEach
+        val ivSamples = samples.filter { it.timestamp in s..e }
+        val (vals, lbls) = downsampleWithBase(ivSamples, base)
+        if (vals.isEmpty()) return@forEach
+        values.addAll(vals)
+        labels.addAll(lbls)
+        zones.add(
+            ChartZone(
+                startIndex = offset,
+                endIndex = offset + vals.size,
+                color = if (iv.type == "SLOW") setColor else restColor,
+                label = if (iv.type == "SLOW") "Медл." else "Быстр.",
+                id = "walk:$s"
+            )
+        )
+        offset += vals.size
+    }
+    return HrChartData(values, labels, zones)
+}
+
+private fun rebuildWalkNotes(
+    walk: WalkNotes,
+    overrides: List<AnchorOverride>,
+    samples: List<HeartRateSample>
+): String {
+    val startMap = mutableMapOf<Long, Long>()
+    val endMap = mutableMapOf<Long, Long>()
+    overrides.forEach { (anchor, t) ->
+        when (anchor) {
+            is BoundaryAnchor.WalkStart -> startMap[anchor.intervalStart] = t
+            is BoundaryAnchor.WalkEnd -> endMap[anchor.intervalStart] = t
+            else -> {}
+        }
+    }
+    val intervals = walk.intervals.map { iv ->
+        val s = startMap[iv.startTime] ?: iv.startTime
+        val e = endMap[iv.startTime] ?: iv.endTime
+        val (min, avg, max) = if (s != null && e != null && e > s) {
+            val ss = samples.filter { it.timestamp in s..e }
+            if (ss.isEmpty()) Triple(iv.minHeartRate, iv.avgHeartRate, iv.maxHeartRate)
+            else {
+                val bpms = ss.map { it.bpm }
+                Triple(bpms.minOf { it }, bpms.average().toInt(), bpms.maxOf { it })
+            }
+        } else Triple(iv.minHeartRate, iv.avgHeartRate, iv.maxHeartRate)
+        iv.copy(
+            startTime = s,
+            endTime = e,
+            durationSeconds = if (s != null && e != null && e > s) ((e - s) / 1000).toInt() else iv.durationSeconds,
+            minHeartRate = min,
+            avgHeartRate = avg,
+            maxHeartRate = max
+        )
+    }
+    val root = org.json.JSONObject()
+    root.put("type", "japanese_walk")
+    root.put("slow", walk.slowSpeed)
+    root.put("fast", walk.fastSpeed)
+    root.put("interval", walk.intervalSeconds)
+    val arr = org.json.JSONArray()
+    intervals.forEach { iv ->
+        val io = org.json.JSONObject()
+        io.put("t", iv.type)
+        io.put("s", iv.speedKmh)
+        io.put("d", iv.durationSeconds)
+        if (iv.minHeartRate != null) io.put("n", iv.minHeartRate)
+        if (iv.avgHeartRate != null) io.put("a", iv.avgHeartRate)
+        if (iv.maxHeartRate != null) io.put("m", iv.maxHeartRate)
+        if (iv.startTime != null) io.put("start", iv.startTime)
+        if (iv.endTime != null) io.put("end", iv.endTime)
+        arr.put(io)
+    }
+    root.put("intervals", arr)
+    return root.toString()
+}
+
 private fun heartRateLabel(set: SetEntry): String =
     if (set.avgHeartRate != null || set.maxHeartRate != null) {
         "${set.avgHeartRate ?: "-"}/${set.maxHeartRate ?: "-"}"
@@ -372,7 +621,8 @@ private fun heartRateLabel(set: SetEntry): String =
 internal fun HeartRateSection(
     label: String,
     phases: List<HrPhase>,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onZoneLongPress: ((String) -> Unit)? = null
 ) {
     val allSamples = phases.flatMap { it.samples }
     if (allSamples.isEmpty()) {
@@ -400,8 +650,39 @@ internal fun HeartRateSection(
         LineChart(
             values = chartData.values,
             xLabels = chartData.labels,
-            zones = chartData.zones
+            zones = chartData.zones,
+            onZoneLongPress = onZoneLongPress
         )
+    }
+}
+
+@Composable
+internal fun CurrentSetHrChart(
+    samples: List<HeartRateSample>,
+    modifier: Modifier = Modifier
+) {
+    if (samples.isEmpty()) {
+        Text(
+            "Нет данных о пульсе текущего подхода",
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = modifier
+        )
+        return
+    }
+    val base = samples.first().timestamp
+    val (values, labels) = downsampleWithBase(samples, base, maxPoints = 10)
+    val min = samples.minOf { it.bpm }
+    val max = samples.maxOf { it.bpm }
+    val avg = samples.map { it.bpm }.average().toInt()
+    Column(modifier = modifier.fillMaxWidth()) {
+        Text(
+            "Пульс подхода · ср $avg · мин $min · макс $max уд/мин",
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.primary
+        )
+        Spacer(Modifier.height(4.dp))
+        LineChart(values = values, xLabels = labels)
     }
 }
 
@@ -413,6 +694,10 @@ private fun CircuitDetailList(
     totalVolume: Double,
     heartRateSamples: List<HeartRateSample>,
     onUpdateSet: (setId: Long, weightKg: Double?, reps: Int?) -> Unit,
+    onZoneLongPress: ((String) -> Unit)? = null,
+    detailValues: List<Float> = emptyList(),
+    detailLabels: List<String> = emptyList(),
+    detailZones: List<ChartZone> = emptyList(),
     modifier: Modifier = Modifier
 ) {
     val exercises = details.exercises.sortedBy { it.workoutExercise.orderIndex }
@@ -428,7 +713,13 @@ private fun CircuitDetailList(
             WorkoutDetailHeader(details.workout, totalVolume)
         }
         item {
-            HeartRateDetailCard(heartRateSamples)
+            HeartRateDetailCard(
+                samples = heartRateSamples,
+                values = detailValues,
+                labels = detailLabels,
+                zones = detailZones,
+                onZoneLongPress = onZoneLongPress
+            )
         }
         item {
             Text(
@@ -451,7 +742,8 @@ private fun CircuitDetailList(
                         circleNumber = circle,
                         exercises = exercises,
                         heartRateSamples = heartRateSamples,
-                        onUpdateSet = onUpdateSet
+                        onUpdateSet = onUpdateSet,
+                        onZoneLongPress = onZoneLongPress
                     )
                 }
                 // Отдых после последнего круга не показываем — «между кругами» его нет.
@@ -465,7 +757,7 @@ private fun CircuitDetailList(
         } else {
             exercises.forEach { we ->
                 item {
-                    CircuitExerciseCard(we = we, heartRateSamples = heartRateSamples, onUpdateSet = onUpdateSet)
+                    CircuitExerciseCard(we = we, heartRateSamples = heartRateSamples, onUpdateSet = onUpdateSet, onZoneLongPress = onZoneLongPress)
                 }
             }
         }
@@ -499,7 +791,8 @@ private fun CircuitViewModeToggle(
 private fun CircuitExerciseCard(
     we: WorkoutExerciseWithExercise,
     heartRateSamples: List<HeartRateSample>,
-    onUpdateSet: (setId: Long, weightKg: Double?, reps: Int?) -> Unit
+    onUpdateSet: (setId: Long, weightKg: Double?, reps: Int?) -> Unit,
+    onZoneLongPress: ((String) -> Unit)? = null
 ) {
     var expandedKey by rememberSaveable { mutableStateOf<String?>(null) }
     Card(modifier = Modifier.fillMaxWidth()) {
@@ -565,7 +858,8 @@ private fun CircuitExerciseCard(
                     heartRateSamples = heartRateSamples,
                     onUpdateSet = onUpdateSet,
                     expanded = expandedKey == key,
-                    onToggle = { expandedKey = if (expandedKey == key) null else key }
+                    onToggle = { expandedKey = if (expandedKey == key) null else key },
+                    onZoneLongPress = onZoneLongPress
                 )
             }
         }
@@ -579,7 +873,8 @@ private fun CircuitExerciseCardRow(
     heartRateSamples: List<HeartRateSample>,
     onUpdateSet: (setId: Long, weightKg: Double?, reps: Int?) -> Unit,
     expanded: Boolean,
-    onToggle: () -> Unit
+    onToggle: () -> Unit,
+    onZoneLongPress: ((String) -> Unit)? = null
 ) {
     var editing by remember { mutableStateOf(false) }
     Column(
@@ -632,7 +927,8 @@ private fun CircuitExerciseCardRow(
             Spacer(Modifier.height(6.dp))
             HeartRateSection(
                 label = "Пульс подхода $circleNumber",
-                phases = buildSetPhases(heartRateSamples, set)
+                phases = buildSetPhases(heartRateSamples, set),
+                onZoneLongPress = onZoneLongPress
             )
         }
     }
@@ -653,7 +949,8 @@ private fun CircuitCircleCard(
     circleNumber: Int,
     exercises: List<WorkoutExerciseWithExercise>,
     heartRateSamples: List<HeartRateSample>,
-    onUpdateSet: (setId: Long, weightKg: Double?, reps: Int?) -> Unit
+    onUpdateSet: (setId: Long, weightKg: Double?, reps: Int?) -> Unit,
+    onZoneLongPress: ((String) -> Unit)? = null
 ) {
     var circleExpanded by rememberSaveable { mutableStateOf(false) }
     var expandedKey by rememberSaveable { mutableStateOf<String?>(null) }
@@ -693,7 +990,8 @@ private fun CircuitCircleCard(
                         exercises.mapNotNull { we ->
                             we.sets.firstOrNull { it.setNumber == circleNumber }
                         }
-                    )
+                    ),
+                    onZoneLongPress = onZoneLongPress
                 )
             }
             Spacer(Modifier.height(8.dp))
@@ -752,7 +1050,8 @@ private fun CircuitCircleCard(
                         onUpdateSet = onUpdateSet,
                         isLastInCircle = set.doneAt == lastDoneAt,
                         expanded = expandedKey == key,
-                        onToggle = { expandedKey = if (expandedKey == key) null else key }
+                        onToggle = { expandedKey = if (expandedKey == key) null else key },
+                        onZoneLongPress = onZoneLongPress
                     )
                 }
         }
@@ -767,7 +1066,8 @@ private fun CircuitExerciseRow(
     onUpdateSet: (setId: Long, weightKg: Double?, reps: Int?) -> Unit,
     isLastInCircle: Boolean,
     expanded: Boolean,
-    onToggle: () -> Unit
+    onToggle: () -> Unit,
+    onZoneLongPress: ((String) -> Unit)? = null
 ) {
     var editing by remember { mutableStateOf(false) }
     Column(
@@ -821,7 +1121,8 @@ private fun CircuitExerciseRow(
             Spacer(Modifier.height(6.dp))
             HeartRateSection(
                 label = "Пульс подхода ${set.setNumber}",
-                phases = buildSetPhases(heartRateSamples, set)
+                phases = buildSetPhases(heartRateSamples, set),
+                onZoneLongPress = onZoneLongPress
             )
         }
     }
@@ -971,7 +1272,11 @@ private fun WalkDetailList(
     workout: ru.besuglovs.fitness.data.Workout,
     notes: String,
     heartRateSamples: List<HeartRateSample>,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onZoneLongPress: ((String) -> Unit)? = null,
+    detailValues: List<Float> = emptyList(),
+    detailLabels: List<String> = emptyList(),
+    detailZones: List<ChartZone> = emptyList()
 ) {
     val walk = parseWalkNotes(notes)
     var expandedInterval by rememberSaveable { mutableStateOf<Int?>(null) }
@@ -985,7 +1290,13 @@ private fun WalkDetailList(
                 WorkoutDetailHeader(workout, 0.0)
             }
             item {
-                HeartRateDetailCard(heartRateSamples)
+                HeartRateDetailCard(
+                    samples = heartRateSamples,
+                    values = detailValues,
+                    labels = detailLabels,
+                    zones = detailZones,
+                    onZoneLongPress = onZoneLongPress
+                )
             }
             if (walk != null) {
                 val totalSeconds = walk.intervals.sumOf { it.durationSeconds }
@@ -1076,7 +1387,14 @@ private fun WalkDetailList(
                                         val samples = walkIntervalSamples(workout, walk, heartRateSamples, i)
                                         HeartRateSection(
                                             label = "Пульс интервала",
-                                            phases = listOf(HrPhase(samples, isRest = false))
+                                            phases = listOf(
+                                                HrPhase(
+                                                    samples,
+                                                    isRest = false,
+                                                    id = iv.startTime?.let { "walk:$it" }
+                                                )
+                                            ),
+                                            onZoneLongPress = onZoneLongPress
                                         )
                                     }
                                 }
@@ -1182,7 +1500,8 @@ private fun ExerciseDetailCard(
     we: ru.besuglovs.fitness.data.WorkoutExerciseWithExercise,
     crossRestKeys: Set<SetRestKey>,
     heartRateSamples: List<HeartRateSample>,
-    onUpdateSet: (setId: Long, weightKg: Double?, reps: Int?) -> Unit
+    onUpdateSet: (setId: Long, weightKg: Double?, reps: Int?) -> Unit,
+    onZoneLongPress: ((String) -> Unit)? = null
 ) {
     var expandedKey by rememberSaveable { mutableStateOf<String?>(null) }
     var exerciseExpanded by rememberSaveable { mutableStateOf(false) }
@@ -1218,7 +1537,8 @@ private fun ExerciseDetailCard(
             if (exerciseExpanded) {
                 HeartRateSection(
                     label = "Пульс упражнения целиком",
-                    phases = buildExercisePhases(heartRateSamples, we.sets)
+                    phases = buildExercisePhases(heartRateSamples, we.sets),
+                    onZoneLongPress = onZoneLongPress
                 )
                 Spacer(Modifier.height(8.dp))
             }
@@ -1243,7 +1563,8 @@ private fun ExerciseDetailCard(
                     heartRateSamples = heartRateSamples,
                     onUpdateSet = onUpdateSet,
                     expanded = expandedKey == key,
-                    onToggle = { expandedKey = if (expandedKey == key) null else key }
+                    onToggle = { expandedKey = if (expandedKey == key) null else key },
+                    onZoneLongPress = onZoneLongPress
                 )
             }
         }
@@ -1257,7 +1578,8 @@ private fun SetDetailRow(
     heartRateSamples: List<HeartRateSample>,
     onUpdateSet: (setId: Long, weightKg: Double?, reps: Int?) -> Unit,
     expanded: Boolean,
-    onToggle: () -> Unit
+    onToggle: () -> Unit,
+    onZoneLongPress: ((String) -> Unit)? = null
 ) {
     var editing by remember { mutableStateOf(false) }
     Column(
@@ -1298,7 +1620,8 @@ private fun SetDetailRow(
             Spacer(Modifier.height(6.dp))
             HeartRateSection(
                 label = "Пульс подхода ${set.setNumber}",
-                phases = buildSetPhases(heartRateSamples, set)
+                phases = buildSetPhases(heartRateSamples, set),
+                onZoneLongPress = onZoneLongPress
             )
         }
     }

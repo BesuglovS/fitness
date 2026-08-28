@@ -247,6 +247,7 @@ private fun WalkTraining(vm: WalkViewModel, modifier: Modifier = Modifier) {
     val hrName by vm.heartRateDeviceName.collectAsStateWithLifecycle()
     val hrRecorded by vm.heartRateRecorded.collectAsStateWithLifecycle()
     val hrDevices by vm.heartRateDevices.collectAsStateWithLifecycle()
+    val currentIntervalHr by vm.currentIntervalHeartRateSamples.collectAsStateWithLifecycle()
 
     var selectedInterval by remember { mutableStateOf<ru.besuglovs.fitness.ui.viewmodel.WalkInterval?>(null) }
     var editingCurrentSpeed by remember { mutableStateOf(false) }
@@ -273,10 +274,19 @@ private fun WalkTraining(vm: WalkViewModel, modifier: Modifier = Modifier) {
             onDisconnect = vm::disconnectHeartRate,
             onSelectDevice = vm::selectHeartRateDevice,
             onScanAgain = vm::scanHeartRateDevices,
-            onForget = vm::forgetHeartRateDevice,
-            bpmTextStyle = MaterialTheme.typography.headlineMedium,
-            modifier = Modifier.fillMaxWidth()
-        )
+                onForget = vm::forgetHeartRateDevice,
+                bpmTextStyle = MaterialTheme.typography.headlineMedium,
+                modifier = Modifier.fillMaxWidth()
+            )
+
+        Card(modifier = Modifier.fillMaxWidth()) {
+            CurrentSetHrChart(
+                samples = currentIntervalHr,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(12.dp)
+            )
+        }
 
         Card(
             modifier = Modifier.fillMaxWidth()

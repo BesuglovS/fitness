@@ -37,6 +37,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import ru.besuglovs.fitness.data.WorkoutSummary
 import ru.besuglovs.fitness.ui.AppViewModelProvider
+import ru.besuglovs.fitness.ui.components.WorkoutTypeBadge
 import ru.besuglovs.fitness.ui.viewmodel.HistoryViewModel
 import ru.besuglovs.fitness.util.formatDateTime
 import ru.besuglovs.fitness.util.formatDuration
@@ -128,6 +129,8 @@ private fun WorkoutSummaryCard(summary: WorkoutSummary, onClick: () -> Unit, onD
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
+                Spacer(Modifier.height(8.dp))
+                WorkoutTypeBadge(summary.isCircuit, summary.isWalk)
             }
             IconButton(onClick = onDelete) {
                 Icon(

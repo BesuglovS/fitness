@@ -48,6 +48,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import ru.besuglovs.fitness.data.Workout
 import ru.besuglovs.fitness.ui.AppViewModelProvider
+import ru.besuglovs.fitness.ui.components.WorkoutTypeBadge
 import ru.besuglovs.fitness.ui.viewmodel.HomeViewModel
 import ru.besuglovs.fitness.util.formatDateTime
 import ru.besuglovs.fitness.util.formatDuration
@@ -381,6 +382,9 @@ private fun WorkoutListItem(workout: Workout, onClick: () -> Unit) {
             headlineContent = { Text(formatDateTime(workout.startTime)) },
             supportingContent = {
                 Text("Длительность: ${formatDuration(workout.startTime, workout.endTime)}")
+            },
+            trailingContent = {
+                WorkoutTypeBadge(workout.isCircuit, workout.isWalk)
             }
         )
     }

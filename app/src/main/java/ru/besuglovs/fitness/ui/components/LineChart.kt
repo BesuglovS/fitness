@@ -2,6 +2,7 @@ package ru.besuglovs.fitness.ui.components
 
 import android.graphics.Paint
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -18,6 +19,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -33,6 +35,7 @@ data class ChartZone(
     val endIndex: Int,
     val color: Color,
     val label: String,
+    val id: String = "",
     val topLabel: String? = null,
     val bottomLabel: String? = null
 )
@@ -44,7 +47,8 @@ fun LineChart(
     modifier: Modifier = Modifier,
     lineColor: Color = MaterialTheme.colorScheme.primary,
     fillColor: Color = MaterialTheme.colorScheme.primary.copy(alpha = 0.18f),
-    zones: List<ChartZone> = emptyList()
+    zones: List<ChartZone> = emptyList(),
+    onZoneLongPress: ((zoneId: String) -> Unit)? = null
 ) {
     val labelStyle = MaterialTheme.typography.labelSmall
     val gridColor = MaterialTheme.colorScheme.outlineVariant
@@ -62,6 +66,29 @@ fun LineChart(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(230.dp)
+                .then(
+                    if (onZoneLongPress != null) {
+                        Modifier.pointerInput(values.size, zones) {
+                            detectTapGestures(
+                                onLongPress = lp@{ offset ->
+                                    if (values.isEmpty() || zones.isEmpty()) return@lp
+                                    val leftPx = with(density) { 40.dp.toPx() }
+                                    val rightPx = size.width - with(density) { 10.dp.toPx() }
+                                    if (rightPx <= leftPx) return@lp
+                                    val frac = ((offset.x - leftPx) / (rightPx - leftPx)).coerceIn(0f, 1f)
+                                    val index = if (values.size <= 1) 0
+                                    else kotlin.math.round(frac * (values.size - 1)).toInt()
+                                    val zone = zones.firstOrNull {
+                                        it.id.isNotEmpty() && index in it.startIndex until it.endIndex
+                                    }
+                                    zone?.id?.let { onZoneLongPress(it) }
+                                }
+                            )
+                        }
+                    } else {
+                        Modifier
+                    }
+                )
         ) {
             Canvas(
                 modifier = Modifier
