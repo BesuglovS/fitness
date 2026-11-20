@@ -41,5 +41,17 @@ fun formatGap(seconds: Long): String {
 fun weightLabel(w: Double?): String =
     if (w == null) "-" else if (w % 1.0 == 0.0) w.toInt().toString() else w.toString()
 
+/** Русская форма множественного числа: 1 подход, 2 подхода, 5 подходов. */
+fun pluralRu(count: Int, one: String, few: String, many: String): String {
+    val mod100 = count % 100
+    val mod10 = count % 10
+    return when {
+        mod100 in 11..14 -> many
+        mod10 == 1 -> one
+        mod10 in 2..4 -> few
+        else -> many
+    }
+}
+
 fun epley1rm(weight: Double, reps: Int): Double =
     if (reps <= 1) weight else weight * (1.0 + reps / 30.0)

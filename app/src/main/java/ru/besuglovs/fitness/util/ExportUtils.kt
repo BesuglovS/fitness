@@ -22,6 +22,7 @@ object ExportUtils {
             try {
                 val exercises = repository.allExercisesOnce()
                 val workoutDetails = repository.allWorkoutDetailsOnce()
+                val plans = repository.allPlansOnce()
                 val heartRateSamples = repository.allHeartRateSamplesOnce()
                     .groupBy { it.workoutId }
 
@@ -40,6 +41,29 @@ object ExportUtils {
                 }
                 root.put("exercises", exArray)
 
+                val plansArray = JSONArray()
+                for (plan in plans) {
+                    val planObj = JSONObject().apply {
+                        put("id", plan.plan.id)
+                        put("name", plan.plan.name)
+                        put("createdAt", plan.plan.createdAt)
+                    }
+                    val planExercises = JSONArray()
+                    for (item in plan.orderedExercises) {
+                        planExercises.put(JSONObject().apply {
+                            put("exerciseId", item.planExercise.exerciseId)
+                            put("name", item.exerciseName)
+                            put("orderIndex", item.planExercise.orderIndex)
+                            put("sets", item.planExercise.sets)
+                            put("reps", item.planExercise.reps)
+                            put("weightKg", item.planExercise.weightKg)
+                        })
+                    }
+                    planObj.put("exercises", planExercises)
+                    plansArray.put(planObj)
+                }
+                root.put("plans", plansArray)
+
                 val woArray = JSONArray()
                 for (wd in workoutDetails) {
                     val wo = wd.workout
@@ -48,6 +72,9 @@ object ExportUtils {
                         put("startTime", wo.startTime)
                         put("endTime", wo.endTime)
                         put("notes", wo.notes)
+                        put("isCircuit", wo.isCircuit)
+                        put("isWalk", wo.isWalk)
+                        put("isGuided", wo.isGuided)
                     }
                     val exes = JSONArray()
                     for (we in wd.exercises) {

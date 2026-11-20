@@ -11,6 +11,7 @@ data class Workout(
     val notes: String = "",
     val isCircuit: Boolean = false,
     val isWalk: Boolean = false,
+    val isGuided: Boolean = false,
     val sessionJson: String? = null,
     val pausedAt: Long? = null
 )

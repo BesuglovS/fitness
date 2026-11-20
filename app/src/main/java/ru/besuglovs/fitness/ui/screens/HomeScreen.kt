@@ -15,6 +15,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.DirectionsWalk
+import androidx.compose.material.icons.filled.Checklist
 import androidx.compose.material.icons.filled.FitnessCenter
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Repeat
@@ -59,7 +60,8 @@ fun HomeScreen(
     onStartWorkout: (Long, Int) -> Unit,
     onStartCircuit: (Long, Int) -> Unit,
     onStartWalk: (Long) -> Unit,
-    onResumeWorkout: (Long, Boolean, Boolean) -> Unit,
+    onResumeWorkout: (Long, Boolean, Boolean, Boolean) -> Unit,
+    onOpenPlans: () -> Unit,
     onOpenLibrary: () -> Unit,
     onOpenWorkout: (Long) -> Unit
 ) {
@@ -156,6 +158,20 @@ fun HomeScreen(
                 }
             }
 
+            item {
+                OutlinedButton(
+                    onClick = onOpenPlans,
+                    enabled = unfinished == null,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(56.dp)
+                ) {
+                    Icon(Icons.Filled.Checklist, contentDescription = null)
+                    Spacer(Modifier.width(8.dp))
+                    Text("Тренировка по плану", style = MaterialTheme.typography.titleMedium)
+                }
+            }
+
             if (unfinished != null) {
                 item {
                     Text(
@@ -210,7 +226,8 @@ fun HomeScreen(
                                         onResumeWorkout(
                                             unfinished!!.id,
                                             unfinished!!.isCircuit,
-                                            unfinished!!.isWalk
+                                            unfinished!!.isWalk,
+                                            unfinished!!.isGuided
                                         )
                                     },
                                     modifier = Modifier.weight(1f)
@@ -384,7 +401,7 @@ private fun WorkoutListItem(workout: Workout, onClick: () -> Unit) {
                 Text("Длительность: ${formatDuration(workout.startTime, workout.endTime)}")
             },
             trailingContent = {
-                WorkoutTypeBadge(workout.isCircuit, workout.isWalk)
+                WorkoutTypeBadge(workout.isCircuit, workout.isWalk, workout.isGuided)
             }
         )
     }

@@ -130,7 +130,7 @@ private fun WorkoutSummaryCard(summary: WorkoutSummary, onClick: () -> Unit, onD
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 Spacer(Modifier.height(8.dp))
-                WorkoutTypeBadge(summary.isCircuit, summary.isWalk)
+                WorkoutTypeBadge(summary.isCircuit, summary.isWalk, summary.isGuided)
             }
             IconButton(onClick = onDelete) {
                 Icon(

@@ -22,17 +22,40 @@ class FitnessRepository(private val db: AppDatabase) {
     fun workouts(): Flow<List<Workout>> = db.workoutDao().getAll()
     fun workoutDetails(id: Long): Flow<WorkoutWithDetails?> = db.workoutDao().getWorkoutDetails(id)
     suspend fun getWorkoutOnce(id: Long): Workout? = db.workoutDao().getByIdOnce(id)
-    suspend fun createWorkout(): Long = db.workoutDao().insert(Workout(startTime = System.currentTimeMillis()))
-    suspend fun saveSession(workoutId: Long, sessionJson: String, isCircuit: Boolean, isWalk: Boolean = false) =
-        db.workoutDao().saveSession(workoutId, sessionJson, System.currentTimeMillis(), isCircuit, isWalk)
+    suspend fun createWorkout(isGuided: Boolean = false): Long =
+        db.workoutDao().insert(Workout(startTime = System.currentTimeMillis(), isGuided = isGuided))
+    suspend fun saveSession(
+        workoutId: Long,
+        sessionJson: String,
+        isCircuit: Boolean,
+        isWalk: Boolean = false,
+        isGuided: Boolean = false
+    ) = db.workoutDao().saveSession(
+        workoutId,
+        sessionJson,
+        System.currentTimeMillis(),
+        isCircuit,
+        isWalk,
+        isGuided
+    )
+
     suspend fun saveWorkoutWithSets(
         workoutId: Long,
         endTime: Long,
         notes: String,
         exercises: List<ExerciseWithSets>,
         isCircuit: Boolean = false,
-        isWalk: Boolean = false
-    ) = db.workoutDao().saveWorkoutWithSets(workoutId, endTime, notes, exercises, isCircuit, isWalk)
+        isWalk: Boolean = false,
+        isGuided: Boolean = false
+    ) = db.workoutDao().saveWorkoutWithSets(
+        workoutId,
+        endTime,
+        notes,
+        exercises,
+        isCircuit,
+        isWalk,
+        isGuided
+    )
 
     suspend fun discardUnfinished() = db.workoutDao().deleteUnfinished()
     suspend fun deleteWorkout(id: Long) = db.workoutDao().delete(id)
@@ -76,4 +99,25 @@ class FitnessRepository(private val db: AppDatabase) {
     fun workoutCount(): Flow<Int> = db.statsDao().workoutCount()
     fun exerciseCount(): Flow<Int> = db.statsDao().exerciseCount()
     fun summaries(): Flow<List<WorkoutSummary>> = db.statsDao().summaries()
+
+    // Plans
+    fun plans(): Flow<List<PlanWithExercises>> = db.planDao().getAll()
+    suspend fun allPlansOnce(): List<PlanWithExercises> = db.planDao().getAllOnce()
+    suspend fun getPlanOnce(id: Long): PlanWithExercises? = db.planDao().getOnce(id)
+    suspend fun savePlan(
+        planId: Long?,
+        name: String,
+        restSeconds: Int,
+        items: List<PlanExerciseInput>
+    ): Long {
+        val id = if (planId == null || planId <= 0) {
+            db.planDao().insertPlan(WorkoutPlan(name = name, restSeconds = restSeconds))
+        } else {
+            db.planDao().updatePlan(planId, name, restSeconds)
+            planId
+        }
+        db.planDao().replaceExercises(id, items)
+        return id
+    }
+    suspend fun deletePlan(id: Long) = db.planDao().deletePlan(id)
 }

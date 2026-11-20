@@ -42,7 +42,8 @@ Android-приложение для ведения дневника тренир
 
 ### 2. UI-слой (`ru.besuglovs.fitness.ui`)
 - `screens/` — экраны-`@Composable`: `HomeScreen`, `WorkoutScreen`, `CircuitScreen`,
-  `WalkScreen`, `WorkoutDetailScreen`, `HistoryScreen`, `ProgressScreen`, `SettingsScreen`,
+  `WalkScreen`, `GuidedWorkoutScreen`, `PlanListScreen`, `PlanEditScreen`,
+  `WorkoutDetailScreen`, `HistoryScreen`, `ProgressScreen`, `SettingsScreen`,
   `ExerciseLibraryScreen`.
 - `components/` — переиспользуемые Compose-компоненты: `LineChart.kt` (самодельный график),
   `HeartRateWidget.kt` (карточка пульсометра: подключить/отключить, текущий пульс, счётчик
@@ -50,7 +51,7 @@ Android-приложение для ведения дневника тренир
   `ZoneBoundaryEditor.kt` (интерактивная разметка зон пульса на графике: перетаскиваемые
   границы SLOW/FAST/SET/REST, привязка к подходам/интервалам), `WorkoutTypeBadge.kt`
   (бейдж типа тренировки: обычная/круговая/ходьба).
-- `viewmodel/` — 9 ViewModel (см. ниже).
+- `viewmodel/` — 12 ViewModel (см. ниже).
 - `theme/` — тема `Theme.kt` (светлая/тёмная схемы Material 3, зелёно-оранжевая палитра).
 
 **Навигация** построена на Navigation Compose. Основное окно — `Scaffold` с нижней панелью
@@ -66,6 +67,9 @@ Android-приложение для ведения дневника тренир
 | `workout/{workoutId}?restSeconds=` | Long, Int(по умолч. 90) | WorkoutScreen |
 | `circuit/{workoutId}?restSeconds=` | Long, Int(90) | CircuitScreen |
 | `walk/{workoutId}` | Long | WalkScreen |
+| `plans` | — | PlanListScreen |
+| `plan/{planId}` | Long (0 — новый план) | PlanEditScreen |
+| `guided/{workoutId}` | Long | GuidedWorkoutScreen |
 | `library` | — | ExerciseLibraryScreen |
 | `detail/{workoutId}` | Long | WorkoutDetailScreen |
 
@@ -76,22 +80,29 @@ Android-приложение для ведения дневника тренир
 ### 3. Data-слой (`ru.besuglovs.fitness.data`)
 **Сущности (таблицы):**
 - `Exercise` — упражнение (id, name, muscleGroup, category, createdAt).
-- `Workout` — тренировка (id, startTime, endTime?, notes, isCircuit, isWalk, sessionJson?, pausedAt?).
+- `Workout` — тренировка (id, startTime, endTime?, notes, isCircuit, isWalk, isGuided, sessionJson?, pausedAt?).
   Поля `sessionJson`/`pausedAt` хранят состояние незавершённой тренировки для последующего возобновления;
-  `isCircuit`/`isWalk` различают режим тренировки (обычная/круговая/японская ходьба).
+  `isCircuit`/`isWalk`/`isGuided` различают режим тренировки (обычная/круговая/ходьба/по плану).
 - `WorkoutExercise` — упражнение в рамках тренировки (id, workoutId FK→CASCADE, exerciseId, orderIndex).
 - `SetEntry` — подход (id, workoutExerciseId FK→CASCADE, setNumber, weightKg?, reps?,
   restSeconds?, durationSeconds?, setStartTime?, avgHeartRate?, maxHeartRate?, doneAt).
   Поля `setStartTime`/`avgHeartRate`/`maxHeartRate` хранят пульсовые метрики подхода.
 - `HeartRateSample` — показание пульса (id, workoutId FK→CASCADE, timestamp, bpm),
   индекс по `workoutId`.
+- `WorkoutPlan` — шаблон тренировки (id, name, restSeconds, createdAt).
+- `PlanExercise` — упражнение шаблона (id, planId FK→CASCADE, exerciseId, orderIndex,
+  groupIndex — номер суперсета (0 — без суперсета), sets, reps, weightKg — резервные значения
+  для старых планов), индекс по `planId`.
+- `PlanSet` — плановый подход (id, planExerciseId FK→CASCADE, setNumber, reps, weightKg),
+  индекс по `planExerciseId`; допускает разный вес и повторы по подходам.
 
 Связи:
 `Workout 1—N WorkoutExercise 1—N SetEntry`, причём `SetEntry` ссылается на библиотеку упражнений
 через `WorkoutExercise.exerciseId → Exercise`. Показания пульса ссылаются на тренировку
-(`HeartRateSample.workoutId → Workout`).
+(`HeartRateSample.workoutId → Workout`). `WorkoutPlan 1—N PlanExercise 1—N PlanSet`, удаление
+шаблона каскадно удаляет его упражнения и подходы; завершённые тренировки от этого не зависят.
 
-**DAO (×4):**
+**DAO (×5):**
 - `ExerciseDao` — CRUD упражнений (Flow + suspend «once»-варианты).
 - `WorkoutDao` — создание/завершение/удаление тренировок; `saveSession()` для сохранения
   JSON незавершённой сессии; транзакционный `saveWorkoutWithSets()` для атомарного сохранения
@@ -99,11 +110,13 @@ Android-приложение для ведения дневника тренир
 - `StatsDao` — агрегирующие запросы: прогрессия упражнения (макс. вес/повторения/объём),
   общий объём, количество тренировок/упражнений, сводки для истории.
 - `HeartRateDao` — вставка и чтение показаний пульса (Flow + «once», по всем / по тренировке).
+- `PlanDao` — CRUD шаблонов, их упражнений и плановых подходов; транзакционная замена состава плана.
 
 **`Relations.kt`** — POJO-представления для Room-отношений:
-`WorkoutWithDetails`, `WorkoutExerciseWithExercise`, `ProgressPoint`, `WorkoutSummary`, `ExerciseWithSets`.
+`WorkoutWithDetails`, `WorkoutExerciseWithExercise`, `ProgressPoint`, `WorkoutSummary`, `ExerciseWithSets`,
+`PlanWithExercises`, `PlanExerciseWithExercise` (включая `plannedSets`).
 
-**`AppDatabase`** — `@Database(version = 9)`, ручной синглтон через `synchronized`,
+**`AppDatabase`** — `@Database(version = 13)`, ручной синглтон через `synchronized`,
 `fallbackToDestructiveMigration`. Миграции:
 - `2→3` — пересоздание таблицы `set_entries` с индексом;
 - `3→4` — колонка `workouts.isCircuit`;
@@ -112,6 +125,11 @@ Android-приложение для ведения дневника тренир
 - `6→7` — таблица `heart_rate_samples` с индексом по `workoutId`;
 - `7→8` — колонки `set_entries.setStartTime`, `set_entries.avgHeartRate`, `set_entries.maxHeartRate`.
 - `8→9` — колонка `workouts.isWalk` (признак режима японской ходьбы).
+- `9→10` — таблицы `workout_plans` / `plan_exercises` (шаблоны тренировок) и колонка
+  `workouts.isGuided` (признак тренировки по плану).
+- `10→11` — таблица `plan_sets` (плановые вес/повторы по каждому подходу).
+- `11→12` — колонка `workout_plans.restSeconds` (целевой отдых плана).
+- `12→13` — колонка `plan_exercises.groupIndex` (объединение упражнений в суперсеты).
 
 **`FitnessRepository`** — единственная точка работы с данными: оборачивает все DAO,
 предоставляет Flow и suspend-методы для упражнений, тренировок, статистики, пульса и экспорта.
@@ -156,6 +174,9 @@ Android-приложение для ведения дневника тренир
 | `SettingsViewModel` | settings + repository (экспорт) | настройки отдыха, экспорт в JSON |
 | `ExerciseLibraryViewModel` | repository.exercises | CRUD упражнений |
 | `WalkViewModel` | repository + HeartRateSensor | японская ходьба: настройка скоростей/интервалов, фазы `SETUP→WALKING`, автопереключение SLOW/FAST, пауза, пульсометр, сохранение/возобновление сессии (интервалы в `sessionJson`) |
+| `PlanListViewModel` | repository.plans/unfinished + settings | список шаблонов, запуск тренировки по плану (снимок плана в `sessionJson`, флаг `isGuided`) |
+| `PlanEditViewModel` | repository.plans/exercises | создание и редактирование шаблона: название, отдых, упражнения, подходы (вес/повторы по каждому), суперсеты |
+| `GuidedWorkoutViewModel` | `sessionJson` плана + HeartRateSensor | ведение по плану: шаги с чередованием суперсетов, фазы `READY→WORK→REST`, таймеры, правка веса/повторов стрелками, сохранение/возобновление |
 
 State-реактивность строится на `MutableStateFlow` + `stateIn(WhileSubscribed(5000))`
 и `flatMapLatest`/`combine` (ProgressViewModel). Показания таймеров реализованы через
@@ -171,6 +192,16 @@ State-реактивность строится на `MutableStateFlow` + `state
 (функции-энкодеры в `SessionJson.kt`) и пишет его в `workouts.sessionJson` вместе с
 `pausedAt`. При возобновлении состояние восстанавливается, а диалог предлагает засчитать
 отсутствие как отдых.
+
+**Тренировка по плану:** при старте `PlanListViewModel` делает снимок шаблона
+(`GuidedSessionState` в `SessionJson.kt`, поле `mode = "guided"`) и сохраняет его в
+`workouts.sessionJson`, поэтому правка или удаление шаблона не ломает идущую тренировку.
+`GuidedWorkoutViewModel` строит плоскую последовательность шагов из упражнений и номеров
+суперсетов (`groupIndex`): внутри группы подходы чередуются без отдыха, отдых начинается
+после пары; для обычных упражнений отдых после каждого подхода. Восстанавливаются снимок,
+фаза (`READY/WORK/REST`), таймеры, индекс шага и завершённые подходы. Завершение пишет
+данные в обычные таблицы через `saveWorkoutWithSets(..., isGuided = true)`; JSON сессии
+очищается. Старые сессии без поля `mode` читаются прежними ViewModel без изменений.
 
 ## Потоки данных (пример обычной тренировки)
 
@@ -199,7 +230,10 @@ State-реактивность строится на `MutableStateFlow` + `state
 ## Ключевые решения
 - Ручная передача зависимостей через `FitnessApp` (без DI-фреймворка / Hilt).
 - Room-отношения + транзакционный DAO для целостности вложенных данных.
-- Три режима тренировки (обычный, круговой и японская ходьба) с общей моделью сохранения; режим различается флагами `Workout.isCircuit` / `Workout.isWalk`.
+- Четыре режима тренировки (обычный, круговой, японская ходьба и по плану) с общей моделью сохранения; режим различается флагами `Workout.isCircuit` / `Workout.isWalk` / `Workout.isGuided`.
+- Шаблоны тренировок (`workout_plans` + `plan_exercises`) отделены от истории: при старте
+  план копируется в `sessionJson`, поэтому изменения шаблона не влияют на идущую тренировку,
+  а результаты пишутся в обычные `workout_exercises` / `set_entries`.
 - Пульсометр через стандартный сервис Heart Rate (0x180D) — совместимо с широким кругом BLE-датчиков.
 - Сохранение сессии в JSON-поле строки `workouts` вместо отдельных таблиц — простое
   возобновление незавершённой тренировки в исходном состоянии.

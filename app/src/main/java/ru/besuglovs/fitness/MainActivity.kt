@@ -29,8 +29,11 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import ru.besuglovs.fitness.ui.screens.CircuitScreen
 import ru.besuglovs.fitness.ui.screens.ExerciseLibraryScreen
+import ru.besuglovs.fitness.ui.screens.GuidedWorkoutScreen
 import ru.besuglovs.fitness.ui.screens.HistoryScreen
 import ru.besuglovs.fitness.ui.screens.HomeScreen
+import ru.besuglovs.fitness.ui.screens.PlanEditScreen
+import ru.besuglovs.fitness.ui.screens.PlanListScreen
 import ru.besuglovs.fitness.ui.screens.ProgressScreen
 import ru.besuglovs.fitness.ui.screens.SettingsScreen
 import ru.besuglovs.fitness.ui.screens.WalkScreen
@@ -109,13 +112,15 @@ fun FitnessRoot() {
                     onStartWorkout = { id, restSeconds -> navController.navigate("workout/$id?restSeconds=$restSeconds") },
                     onStartCircuit = { id, restSeconds -> navController.navigate("circuit/$id?restSeconds=$restSeconds") },
                     onStartWalk = { id -> navController.navigate("walk/$id") },
-                    onResumeWorkout = { id, isCircuit, isWalk ->
+                    onResumeWorkout = { id, isCircuit, isWalk, isGuided ->
                         when {
+                            isGuided -> navController.navigate("guided/$id")
                             isWalk -> navController.navigate("walk/$id")
                             isCircuit -> navController.navigate("circuit/$id")
                             else -> navController.navigate("workout/$id")
                         }
                     },
+                    onOpenPlans = { navController.navigate("plans") },
                     onOpenLibrary = { navController.navigate("library") },
                     onOpenWorkout = { id -> navController.navigate("detail/$id") }
                 )
@@ -161,6 +166,28 @@ fun FitnessRoot() {
             }
             composable("library") {
                 ExerciseLibraryScreen(onBack = { navController.popBackStack() })
+            }
+            composable("plans") {
+                PlanListScreen(
+                    onBack = { navController.popBackStack() },
+                    onStartGuided = { workoutId -> navController.navigate("guided/$workoutId") },
+                    onEditPlan = { planId -> navController.navigate("plan/$planId") }
+                )
+            }
+            composable(
+                "plan/{planId}",
+                arguments = listOf(navArgument("planId") { type = androidx.navigation.NavType.LongType })
+            ) {
+                PlanEditScreen(onDone = { navController.popBackStack() })
+            }
+            composable(
+                "guided/{workoutId}",
+                arguments = listOf(navArgument("workoutId") { type = androidx.navigation.NavType.LongType })
+            ) {
+                GuidedWorkoutScreen(
+                    onFinish = { navController.popBackStack("home", inclusive = false) },
+                    onExit = { navController.popBackStack("home", inclusive = false) }
+                )
             }
             composable("history") {
                 HistoryScreen(onOpenWorkout = { id -> navController.navigate("detail/$id") })

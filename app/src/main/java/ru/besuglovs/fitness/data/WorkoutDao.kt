@@ -41,11 +41,25 @@ abstract class WorkoutDao {
     @Query("UPDATE workouts SET notes = :notes WHERE id = :id")
     abstract suspend fun updateWorkoutNotes(id: Long, notes: String)
 
-    @Query("UPDATE workouts SET endTime = :endTime, notes = :notes, isCircuit = :isCircuit, isWalk = :isWalk, sessionJson = NULL, pausedAt = NULL WHERE id = :id")
-    abstract suspend fun finishWorkout(id: Long, endTime: Long, notes: String, isCircuit: Boolean, isWalk: Boolean)
+    @Query("UPDATE workouts SET endTime = :endTime, notes = :notes, isCircuit = :isCircuit, isWalk = :isWalk, isGuided = :isGuided, sessionJson = NULL, pausedAt = NULL WHERE id = :id")
+    abstract suspend fun finishWorkout(
+        id: Long,
+        endTime: Long,
+        notes: String,
+        isCircuit: Boolean,
+        isWalk: Boolean,
+        isGuided: Boolean
+    )
 
-    @Query("UPDATE workouts SET sessionJson = :sessionJson, pausedAt = :pausedAt, isCircuit = :isCircuit, isWalk = :isWalk WHERE id = :id")
-    abstract suspend fun saveSession(id: Long, sessionJson: String, pausedAt: Long, isCircuit: Boolean, isWalk: Boolean)
+    @Query("UPDATE workouts SET sessionJson = :sessionJson, pausedAt = :pausedAt, isCircuit = :isCircuit, isWalk = :isWalk, isGuided = :isGuided WHERE id = :id")
+    abstract suspend fun saveSession(
+        id: Long,
+        sessionJson: String,
+        pausedAt: Long,
+        isCircuit: Boolean,
+        isWalk: Boolean,
+        isGuided: Boolean
+    )
 
     @Query("SELECT * FROM workouts WHERE endTime IS NULL ORDER BY id DESC LIMIT 1")
     abstract fun getUnfinished(): Flow<Workout?>
@@ -83,9 +97,10 @@ abstract class WorkoutDao {
         notes: String,
         exercises: List<ExerciseWithSets>,
         isCircuit: Boolean = false,
-        isWalk: Boolean = false
+        isWalk: Boolean = false,
+        isGuided: Boolean = false
     ) {
-        finishWorkout(workoutId, endTime, notes, isCircuit, isWalk)
+        finishWorkout(workoutId, endTime, notes, isCircuit, isWalk, isGuided)
         var order = 0
         for (we in exercises) {
             val weId = insertWorkoutExercise(

@@ -7,8 +7,11 @@ import androidx.lifecycle.viewmodel.viewModelFactory
 import ru.besuglovs.fitness.FitnessApp
 import ru.besuglovs.fitness.ui.viewmodel.CircuitViewModel
 import ru.besuglovs.fitness.ui.viewmodel.ExerciseLibraryViewModel
+import ru.besuglovs.fitness.ui.viewmodel.GuidedWorkoutViewModel
 import ru.besuglovs.fitness.ui.viewmodel.HistoryViewModel
 import ru.besuglovs.fitness.ui.viewmodel.HomeViewModel
+import ru.besuglovs.fitness.ui.viewmodel.PlanEditViewModel
+import ru.besuglovs.fitness.ui.viewmodel.PlanListViewModel
 import ru.besuglovs.fitness.ui.viewmodel.ProgressViewModel
 import ru.besuglovs.fitness.ui.viewmodel.SettingsViewModel
 import ru.besuglovs.fitness.ui.viewmodel.WalkViewModel
@@ -54,6 +57,21 @@ object AppViewModelProvider {
             val app = this[ViewModelProvider.AndroidViewModelFactory.APPLICATION_KEY] as FitnessApp
             val id = createSavedStateHandle().get<Long>("workoutId") ?: 0L
             WorkoutDetailViewModel(app, app.repository, id)
+        }
+        initializer {
+            PlanListViewModel(
+                this[ViewModelProvider.AndroidViewModelFactory.APPLICATION_KEY] as FitnessApp
+            )
+        }
+        initializer {
+            val app = this[ViewModelProvider.AndroidViewModelFactory.APPLICATION_KEY] as FitnessApp
+            val planId = createSavedStateHandle().get<Long>("planId") ?: 0L
+            PlanEditViewModel(app, planId)
+        }
+        initializer {
+            val app = this[ViewModelProvider.AndroidViewModelFactory.APPLICATION_KEY] as FitnessApp
+            val workoutId = createSavedStateHandle().get<Long>("workoutId") ?: 0L
+            GuidedWorkoutViewModel(app, workoutId)
         }
         initializer {
             ProgressViewModel(

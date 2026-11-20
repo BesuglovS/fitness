@@ -34,10 +34,10 @@ Android-приложение «Фитнес-дневник» (трекер тр�
 | `MainActivity.kt` | Навигация (NavHost), нижняя панель вкладок |
 | `AppViewModelProvider.kt` | Фабрика ViewModel (аргументы через `SavedStateHandle`) |
 | `SettingsStorage.kt` | SharedPreferences: `defaultRestSeconds` (по умолч. 240) |
-| `data/` | Room: 5 сущностей, 4 DAO, `FitnessRepository` (единая точка доступа к данным), `Relations.kt` (POJO-отношения), `AppDatabase.kt` (миграции), `SessionJson.kt` (JSON-энкодеры сессии) |
+| `data/` | Room: 8 сущностей, 5 DAO, `FitnessRepository` (единая точка доступа к данным), `Relations.kt` (POJO-отношения), `AppDatabase.kt` (миграции), `SessionJson.kt` (JSON-энкодеры сессии), `GuidedSession.kt` (снимок плана) |
 | `ble/HeartRateSensor.kt` | BLE-клиент пульсометра: сканирование, подключение, переподключение, StateFlow/SharedFlow |
-| `ui/screens/` | Экраны: Home, Workout, Circuit, Walk, History, Progress, Settings, ExerciseLibrary, WorkoutDetail |
-| `ui/viewmodel/` | 9 ViewModel (Home, Workout, Circuit, Walk, History, WorkoutDetail, Progress, Settings, ExerciseLibrary) |
+| `ui/screens/` | Экраны: Home, Workout, Circuit, Walk, GuidedWorkout, PlanList, PlanEdit, History, Progress, Settings, ExerciseLibrary, WorkoutDetail |
+| `ui/viewmodel/` | 12 ViewModel (Home, Workout, Circuit, Walk, GuidedWorkout, PlanList, PlanEdit, History, WorkoutDetail, Progress, Settings, ExerciseLibrary) |
 | `ui/components/` | LineChart (самодельный график), HeartRateWidget, ZoneBoundaryEditor, WorkoutTypeBadge, KeepScreenOn |
 | `ui/theme/` | Material 3 тема |
 | `util/` | Formats (даты/веса/1ПМ по Эпли), ExportUtils (JSON-экспорт в Downloads) |
@@ -55,16 +55,17 @@ UI (Compose) → ViewModel (StateFlow) → FitnessRepository → DAO (Room)
 3. ViewModel «тонкие»: `MutableStateFlow` + `stateIn(WhileSubscribed(5000))`, таймеры — `Job` + `delay(1000)` в `viewModelScope`.
 4. BLE только через `HeartRateSensor`; показания пульса накапливаются в ViewModel в памяти и сохраняются в БД при завершении/выходе.
 
-### Три режима тренировки
+### Четыре режима тренировки
 - **Обычная** (`workout/{workoutId}?restSeconds=`) — WorkoutScreen/WorkoutViewModel
 - **Круговая** (`circuit/{workoutId}?restSeconds=`) — CircuitScreen/CircuitViewModel
 - **Японская ходьба** (`walk/{workoutId}`) — WalkScreen/WalkViewModel (интервалы SLOW/FAST)
+- **По плану** (`guided/{workoutId}`) — GuidedWorkoutScreen/GuidedWorkoutViewModel (шаблоны в `plans`/`plan/{planId}`)
 
-Все три пишут в одни таблицы; `Workout.isCircuit` / `Workout.isWalk` различают режим. Возобновление незавершённой тренировки ветвится по этим флагам (см. `HomeViewModel`/`MainActivity`).
+Все режимы пишут в одни таблицы; `Workout.isCircuit` / `isWalk` / `isGuided` различают режим. Возобновление незавершённой тренировки ветвится по этим флагам (см. `HomeViewModel`/`MainActivity`).
 
 ## База данных — критичные правила
 
-- `AppDatabase.version` = **9**. При любом изменении схемы:
+- `AppDatabase.version` = **13**. При любом изменении схемы:
   1. создать новую `MIGRATION_N_(N+1)` (ручные миграции, стиль — см. существующие);
   2. добавить её в `addMigrations(...)`;
   3. увеличить `version`.
@@ -79,6 +80,9 @@ UI (Compose) → ViewModel (StateFlow) → FitnessRepository → DAO (Room)
 - при добавлении поля в состояние ViewModel — **все три** места: сериализация при сохранении, десериализация при возобновлении, значение по умолчанию при отсутствии поля в старом JSON (старые сессии в БД должны читаться);
 - JSON-формат без версионирования — только обратно совместимые изменения;
 - Walk-режим сериализует интервалы в тот же `sessionJson`.
+- Guided-режим пишет в `sessionJson` снимок плана (`mode = "guided"`): название, упражнения
+  с плановыми подходами/повторами/весом и номерами суперсетов, индексы шага, фаза, таймеры,
+  текущие вес/повторы и завершённые подходы. Правки шаблона после старта на сессию не влияют.
 
 ## Конвенции кода
 
