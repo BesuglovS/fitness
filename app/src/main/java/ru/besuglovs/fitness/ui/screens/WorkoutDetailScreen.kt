@@ -1484,12 +1484,19 @@ private fun computeCrossExerciseRests(
         )
     }
 
+    // Отдых между упражнениями — отдых последнего подхода упражнения перед
+    // следующим упражнением. В суперсете подходы чередуются, поэтому отдых
+    // промежуточных остаётся в таблице, а не подменяет переход.
     val result = mutableSetOf<SetRestKey>()
-    for (i in 0 until ordered.size - 1) {
-        val current = ordered[i]
-        val next = ordered[i + 1]
-        if (current.first.workoutExercise.id != next.first.workoutExercise.id) {
-            result.add(SetRestKey(current.first.workoutExercise.id, current.second.setNumber))
+    val lastIndexByExercise = mutableMapOf<Long, Int>()
+    ordered.forEachIndexed { index, pair ->
+        lastIndexByExercise[pair.first.workoutExercise.id] = index
+    }
+    lastIndexByExercise.forEach { (exerciseId, index) ->
+        val current = ordered[index]
+        val next = ordered.getOrNull(index + 1)
+        if (next != null && next.first.workoutExercise.id != exerciseId) {
+            result.add(SetRestKey(exerciseId, current.second.setNumber))
         }
     }
     return result
